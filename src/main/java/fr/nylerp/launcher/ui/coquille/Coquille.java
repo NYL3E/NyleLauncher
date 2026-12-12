@@ -94,6 +94,7 @@ public final class Coquille extends StackPane {
         entete.setSurDiscord(() -> Liens.ouvrir(Services.etatPokenyle.discordUrl()));
         entete.setComptes(surChangerCompte, surAjouterCompte, surDeconnexion);
         lanceur.occupeProperty().addListener((o, a, occupe) -> entete.verrouillerUnivers(occupe));
+        lanceur.surFinAnormale(this::afficherFinDuJeu);
 
         banniere = construireBanniere();
         StackPane.setAlignment(banniere, Pos.TOP_LEFT);
@@ -131,6 +132,68 @@ public final class Coquille extends StackPane {
         } else {
             montrer(retenu, false);
         }
+    }
+
+    // ── Fin anormale du jeu (owner 12/12/2026) ──────────────────────────────────────────────────
+
+    /**
+     * Le jeu s'est arrêté anormalement : le launcher revient au premier plan (fenêtre montrée, coquille affichée, voir
+     * la navigation de LauncherApp) et une carte dit pourquoi, dans la DA de la confirmation « Tout supprimer ? ».
+     */
+    public void afficherFinDuJeu(fr.nylerp.launcher.launch.FinDuJeu fin) {
+        fr.nylerp.launcher.fond.Fond.afficher("jeu");
+        getChildren().removeIf(n -> "fin-du-jeu".equals(n.getId()));
+
+        javafx.scene.control.Label titre = new javafx.scene.control.Label(fin.titre());
+        titre.setFont(Polices.noir(Jetons.rem(0.95)));
+        titre.setTextFill(Jetons.ENCRE);
+        javafx.scene.control.Label texte = fr.nylerp.launcher.ui.reglages.Elements.intro(fin.message());
+        javafx.scene.control.Label note = fr.nylerp.launcher.ui.reglages.Elements.note(
+                "Fichier à joindre si tu demandes de l'aide : " + fin.fichier()
+                        + (fin.message().contains("(code ") ? "." : " (code " + fin.code() + ")."));
+
+        Button dossier = fr.nylerp.launcher.ui.reglages.Elements.boutonClair("Ouvrir le dossier des journaux",
+                fr.nylerp.launcher.ui.Icons.folder(14, Jetons.ENCRE_2));
+        Button fermer = fr.nylerp.launcher.ui.reglages.Elements.boutonSombre("Fermer");
+        HBox boutons = new HBox(Jetons.rem(0.5), dossier, fermer);
+        boutons.setAlignment(Pos.CENTER_RIGHT);
+
+        VBox contenu = new VBox(Jetons.rem(0.75), titre, texte, note, boutons);
+        fr.nylerp.launcher.ui.kit.CarteVerre carte =
+                new fr.nylerp.launcher.ui.kit.CarteVerre(fr.nylerp.launcher.ui.kit.CarteVerre.Variante.OPAQUE, contenu);
+        carte.setMaxWidth(Jetons.rem(26));
+        carte.setMaxHeight(Region.USE_PREF_SIZE);
+
+        StackPane voile = new StackPane(carte);
+        voile.setId("fin-du-jeu");
+        voile.setStyle("-fx-background-color: rgba(20, 32, 60, 0.45);");   // = .reglages-voile-modal
+        voile.getStylesheets().addAll(Coquille.class.getResource("/css/kit.css").toExternalForm(),
+                Coquille.class.getResource(fr.nylerp.launcher.ui.reglages.Elements.CSS).toExternalForm());
+        voile.setAlignment(Pos.CENTER);
+        getChildren().add(voile);
+        fermer.setOnAction(e -> getChildren().remove(voile));
+        dossier.setOnAction(e -> ouvrirDossier(fin.dossier().toFile()));
+    }
+
+    /** Ouvre un dossier dans l'explorateur du système, hors du fil JavaFX ; ne fait jamais planter le launcher. */
+    private static void ouvrirDossier(java.io.File d) {
+        Thread t = new Thread(() -> {
+            try {
+                if (java.awt.Desktop.isDesktopSupported()
+                        && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN)) {
+                    java.awt.Desktop.getDesktop().open(d);
+                    return;
+                }
+            } catch (Throwable ignored) { }
+            try {
+                String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+                new ProcessBuilder(os.contains("win") ? new String[]{"explorer", d.getAbsolutePath()}
+                        : os.contains("mac") ? new String[]{"open", d.getAbsolutePath()}
+                        : new String[]{"xdg-open", d.getAbsolutePath()}).start();
+            } catch (Throwable ignored) { }
+        }, "ouvrir-journaux");
+        t.setDaemon(true);
+        t.start();
     }
 
     // ── Pour LauncherApp et la barre de la fenêtre ──────────────────────────────────────────────

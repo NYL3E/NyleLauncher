@@ -515,13 +515,6 @@ public class SettingsView extends BorderPane {
     // ── Lancement ───────────────────────────────────────────────────────────
 
     private VBox launchSection() {
-        HBox closeRow = Elements.ligne(
-                "Fermer le launcher au lancement du jeu",
-                "Une fois Minecraft démarré, le launcher se ferme, ou se range dans la barre système si tu l'y gardes.",
-                Elements.interrupteur(Settings.get().closeOnLaunch,
-                        v -> { Settings.get().closeOnLaunch = v; Settings.get().save(); }, false),
-                false);
-
         // Textures légères (owner 23/07) : pack ÷2 Decocraft/Yuushya/PointBlank pour les GPU
         // anciens dont l'atlas dépasse la limite matérielle (crash/chargement infini au lancement).
         HBox lightRow = Elements.ligne(
@@ -539,7 +532,7 @@ public class SettingsView extends BorderPane {
         openRow.setPadding(new Insets(rem(0.6), 0, rem(0.2), 0));
 
         return section("Lancement", Elements.carte(
-                "Comportement au démarrage du jeu et accès rapide à tes fichiers.", closeRow, lightRow, openRow));
+                "Comportement au démarrage du jeu et accès rapide à tes fichiers.", lightRow, openRow));
     }
 
     // ── Démarrage et notifications (refonte 2026-10) ──────────────────────────────
@@ -779,6 +772,10 @@ public class SettingsView extends BorderPane {
         status.setText("Réparation en cours : vérification de chaque fichier…");
         Thread t = new Thread(() -> {
             String result;
+            if (fr.nylerp.launcher.jeu.JeuOuvert.enCours()) {   // jamais réécrire les fichiers d'un jeu ouvert
+                Platform.runLater(() -> { status.setText(fr.nylerp.launcher.jeu.JeuOuvert.MESSAGE); btn.setDisable(false); });
+                return;
+            }
             try {
                 java.nio.file.Path st = fr.nylerp.launcher.config.AppPaths.launcherState();
                 java.nio.file.Files.deleteIfExists(st.resolve("hashcache.json"));
@@ -835,7 +832,17 @@ public class SettingsView extends BorderPane {
             confirm.setDisable(true);
             cancel.setDisable(true);
             d.setText("Suppression en cours…");
-            Thread th = new Thread(this::performUninstall, "nyle-uninstall");
+            Thread th = new Thread(() -> {
+                if (fr.nylerp.launcher.jeu.JeuOuvert.enCours()) {   // jamais supprimer les fichiers d'un jeu ouvert
+                    Platform.runLater(() -> {
+                        d.setText(fr.nylerp.launcher.jeu.JeuOuvert.MESSAGE);
+                        confirm.setDisable(false);
+                        cancel.setDisable(false);
+                    });
+                    return;
+                }
+                performUninstall();
+            }, "nyle-uninstall");
             th.setDaemon(true);
             th.start();
         });

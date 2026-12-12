@@ -38,7 +38,6 @@ import java.util.function.Consumer;
  * {@link #surMasquage(Runnable)} et {@link #surAffichage(Runnable)} : couper puis reprendre vidéos
  * et musique ; {@link #surNavigation(Consumer)} : ouvrir la bonne page quand une annonce vise une
  * cible ; {@link #notifier(String, String, String)} : afficher une annonce ;
- * {@link #fermerApresLancement()} : ce que fait le launcher quand le jeu démarre ;
  * {@link #appliquerReglages()} : après un changement dans les réglages.
  *
  * <h2>macOS</h2>
@@ -182,16 +181,6 @@ public final class Fond {
         if (instance != null) instance.fermer();
         Platform.exit();
         System.exit(0);
-    }
-
-    /**
-     * À appeler quand le jeu vient de démarrer et que le réglage « fermer au lancement » est actif :
-     * avec l'icône de barre, on range la fenêtre (le launcher reste là pour les annonces) ; sans
-     * elle, on quitte comme avant.
-     */
-    public static void fermerApresLancement() {
-        if (barre != null && Settings.get().fondActif) masquer();
-        else quitter();
     }
 
     // ── Annonces ─────────────────────────────────────────────────────────────

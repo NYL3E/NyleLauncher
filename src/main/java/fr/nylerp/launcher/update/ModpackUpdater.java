@@ -219,7 +219,10 @@ public final class ModpackUpdater {
             // SHA, we leave the local file untouched so settings like
             // renderDistance, guiScale, keybinds aren't reset on every
             // modpack update.
-            if (e.firstInstallOnly && Files.exists(local)) {
+            // Abîmé (octets nuls laissés par un arrêt brutal de l'ordinateur) = absent : remis d'après le pack (12/12/2026).
+            boolean abime = e.firstInstallOnly && Files.exists(local) && ReglagesAbimes.abime(local);
+            if (abime) LOG.warn("Réglages abîmés (octets nuls), remis d'après le pack : {}", e.path);
+            if (e.firstInstallOnly && Files.exists(local) && !abime) {
                 done++;
                 bytesDone += Math.max(0, e.size);
                 listener.onProgress(done, total, bytesDone, bytesTotal);

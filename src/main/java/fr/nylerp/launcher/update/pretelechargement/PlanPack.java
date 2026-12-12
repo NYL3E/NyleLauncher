@@ -115,7 +115,8 @@ final class PlanPack {
             String sha = e.sha256.toLowerCase(Locale.ROOT);
             Path fichier = jeu.resolve(e.path).normalize();
             if (!fichier.startsWith(jeu)) continue;  // chemin hors du dossier de jeu : jamais
-            if (e.firstInstallOnly && Files.exists(fichier)) continue;
+            if (e.firstInstallOnly && Files.exists(fichier)
+                    && !fr.nylerp.launcher.update.ReglagesAbimes.abime(fichier)) continue;
             if (estInstalle(fichier, e, sha, installe.get(e.path))) continue;
             if (!vus.add(sha)) continue;
             long taille = Math.max(0, e.size);

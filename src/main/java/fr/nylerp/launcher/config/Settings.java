@@ -87,10 +87,8 @@ public final class Settings {
      *  des images que personne ne regarde, c'est-à-dire tout le contraire de ce
      *  qui est demandé. */
     public boolean launcherVideoDisabled    = false;
-    /** Ferme le launcher dès que le jeu démarre. Activé par défaut — le joueur
-     *  n'a pas besoin du launcher une fois Minecraft lancé ; décochable dans
-     *  les paramètres pour le garder ouvert (debug, relance rapide). */
-    public boolean closeOnLaunch            = true;
+    // closeOnLaunch (« fermer le launcher au lancement du jeu ») retiré le 12/12/2026 : le launcher reste ouvert
+    // pendant la partie. Une clé closeOnLaunch encore présente dans un settings.json est ignorée par Gson.
     /** Volume of the ambient campfire loop. Range 0.0–1.0. Default 0.05 —
      *  a discreet sub-music texture that stays well under the foreground
      *  music and never dominates the home screen. */

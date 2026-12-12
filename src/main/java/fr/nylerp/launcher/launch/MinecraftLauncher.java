@@ -14,7 +14,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import fr.nylerp.launcher.util.SystemRam;
 
@@ -169,38 +168,17 @@ public final class MinecraftLauncher {
         try {
             Process proc = pb.start();
             LOG.info("Minecraft pid = {}, logs → {}", proc.pid(), mcLog);
-
-            // Wait 4 s to see if it crashes at boot and report the first lines of its log
-            boolean finishedEarly = proc.waitFor(4, TimeUnit.SECONDS);
-            if (finishedEarly) {
-                int rc = proc.exitValue();
-                // Le journal du jeu vient d'un process qui écrit dans la page de codes du
-                // SYSTÈME — sur un Windows français, un seul accent suffisait à faire échouer
-                // une lecture UTF-8 stricte, et la joueuse voyait « Input length = 3 » à la
-                // place de la panne réelle. On lit donc en tolérant, et jamais autrement.
-                String head = fr.nylerp.launcher.util.LectureTexte.lireOuDefaut(mcLog, "(no log)")
-                        .lines().limit(60).reduce("", (a, b) -> a + "\n" + b);
-                LOG.error("Minecraft exited early rc={} — first lines of log:\n{}", rc, head);
-                // Le journal complet reste sur le disque et part avec le rapport ; ce que le
-                // JOUEUR reçoit, c'est la marche à suivre. Une pile d'appels dans une barre
-                // d'état n'a jamais aidé personne à relancer son jeu.
-                String conseil = DiagnosticCrash.conseil(head, rc);
-                if (conseil == null) {
-                    String parlante = DiagnosticCrash.ligneParlante(head);
-                    conseil = "Le jeu s'est fermé au démarrage (code " + rc + ")."
-                            + (parlante.isBlank() ? "" : " " + parlante)
-                            + " Relance le launcher ; si ça recommence, envoie un rapport au staff.";
-                }
-                throw new IOException(conseil);
-            }
-            LOG.info("Minecraft is running (pid {}).", proc.pid());
+            // Plus d'attente de 4 s ici (12/12/2026) : TOUTES les fins du jeu, aux premières secondes comme
+            // après, passent par la même surveillance (LanceurJeu, FinDuJeu), qui dit au joueur pourquoi.
             return proc;
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Interrompu", ie);
         } catch (IOException e) {
             throw new IOException("Impossible de lancer Minecraft: " + e.getMessage(), e);
         }
+    }
+
+    /** Le fichier où le launcher redirige la sortie du jeu (réécrit à chaque lancement). */
+    public static Path fichierSortie() {
+        return pickMinecraftLogFile();
     }
 
     private static Path pickMinecraftLogFile() {

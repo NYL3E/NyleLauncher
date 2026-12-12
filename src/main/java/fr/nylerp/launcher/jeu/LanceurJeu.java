@@ -2,6 +2,7 @@ package fr.nylerp.launcher.jeu;
 
 import fr.nylerp.launcher.auth.Account;
 import fr.nylerp.launcher.config.Settings;
+import fr.nylerp.launcher.launch.FinDuJeu;
 import fr.nylerp.launcher.launch.MinecraftLauncher;
 import fr.nylerp.launcher.ui.CubeSpinner;
 import fr.nylerp.launcher.ui.Fonts;
@@ -36,8 +37,6 @@ import java.util.concurrent.CompletableFuture;
  * <ul>
  *   <li>le bouton passé aux méthodes est un {@link Declencheur} (le gros bouton du kit n'est pas un
  *       {@code Button} JavaFX) : il n'offre que {@code setDisable}, seule méthode qu'elles appellent ;</li>
- *   <li>« fermer au lancement » appelle {@code Fond.fermerApresLancement()} au lieu de
- *       {@code Platform.exit()} : la fenêtre se range dans la barre système ;</li>
  *   <li>{@link #setPlayBusy} publie aussi l'état dans {@link #occupeProperty()}.</li>
  * </ul>
  *
@@ -69,6 +68,8 @@ public final class LanceurJeu {
     private final Declencheur play = new Declencheur();
     private final BooleanProperty occupe = new SimpleBooleanProperty(false);
     private final ObjectProperty<SelfUpdater.Info> miseAJour = new SimpleObjectProperty<>();
+    /** Appelé sur le fil JavaFX quand le jeu s'arrête anormalement (posé par la coquille). */
+    private volatile java.util.function.Consumer<FinDuJeu> surFinAnormale;
 
     public LanceurJeu() {
         playIcon.setContent("M 3 1 L 3 15 L 15 8 Z");
@@ -125,8 +126,58 @@ public final class LanceurJeu {
     public void apresChangementUnivers() { auChangementDeMode(); }
 
     public ReadOnlyBooleanProperty occupeProperty() { return occupe; }
+    /** Ce que fait l'interface quand le jeu s'arrête anormalement (message, launcher au premier plan). */
+    public void surFinAnormale(java.util.function.Consumer<FinDuJeu> action) { surFinAnormale = action; }
     public ReadOnlyBooleanProperty desactiveProperty() { return play.disableProperty(); }
     public ReadOnlyObjectProperty<SelfUpdater.Info> miseAJourProperty() { return miseAJour; }
+    /**
+     * Le jeu tourne : bouton « EN COURS », non cliquable, puis, à la fin du processus quelle qu'en soit la cause, tout
+     * est remis (bouton, libellé, icône, ligne d'état, activité Discord) ; une fin anormale est montrée au joueur.
+     *
+     * @param debutJeu   heure du lancement (les fichiers de plantage écrits depuis comptent)
+     * @param dossierJeu dossier de l'instance lancée
+     */
+    public void suivreLeJeu(Process proc, long debutJeu, java.nio.file.Path dossierJeu) {
+        fr.nylerp.launcher.discord.ActiviteDiscord.jeuLance();   // « En jeu sur … » et son chrono
+        Platform.runLater(() -> {
+            setPlayBusy(true);
+            status.setText("Jeu en cours de lancement…");
+            progress.setProgress(1);
+            playLabel.setText("EN COURS");
+            playLabel.setFont(Fonts.bold(18));
+            playIcon.setVisible(false);
+            playIcon.setManaged(false);
+            play.setDisable(true);
+        });
+
+        // Le launcher RESTE OUVERT pendant la partie (owner 12/12/2026 : plus de rangement ni de fermeture au
+        // lancement). Toute fin du jeu, quelle qu'en soit la cause, remet le bouton ; une fin anormale (code
+        // ≠ 0) ramène le launcher au premier plan avec la raison (FinDuJeu).
+        Thread veille = new Thread(() -> {
+            int code = -1;
+            FinDuJeu fin = null;
+            try {
+                code = proc.waitFor();
+                org.slf4j.LoggerFactory.getLogger("MC-Watch").info("Minecraft terminé, code {}", code);
+                fin = FinDuJeu.analyser(code, MinecraftLauncher.fichierSortie(), dossierJeu, debutJeu);
+            } catch (Throwable t) {
+                org.slf4j.LoggerFactory.getLogger("MC-Watch").warn("Fin du jeu : {}", t.toString());
+            } finally {
+                final FinDuJeu aMontrer = fin;
+                Platform.runLater(() -> {
+                    status.setText("Prêt à jouer");
+                    progress.setProgress(0);
+                    play.setDisable(false);
+                    setPlayBusy(false);
+                    refreshPlayButton();
+                    if (aMontrer != null && surFinAnormale != null) surFinAnormale.accept(aMontrer);
+                });
+            }
+        }, "MC-Watch");
+        veille.setDaemon(true);   // ne retient jamais le processus du launcher quand on le quitte
+        veille.start();
+    }
+
     /** Ligne d'état (lecture seule pour l'interface : à lier, jamais à écrire). */
     public Label etat() { return status; }
     /** Avancement (lecture seule pour l'interface). */
@@ -355,6 +406,16 @@ public final class LanceurJeu {
 
         new Thread(() -> {
             try {
+                if (JeuOuvert.enCours()) {           // jamais réécrire le dossier d'un jeu ouvert (12/12/2026)
+                    Platform.runLater(() -> {
+                        status.setText(JeuOuvert.MESSAGE);
+                        progress.setProgress(0);
+                        play.setDisable(false);
+                        setPlayBusy(false);
+                        refreshPlayButton();
+                    });
+                    return;
+                }
                 // Self-heal stale servers.dat before the sync so the absent file
                 // gets re-pulled clean (firstInstallOnly only re-pulls if absent).
                 ServerListSanitizer.sweep();
@@ -397,6 +458,16 @@ public final class LanceurJeu {
 
         new Thread(() -> {
             try {
+                if (JeuOuvert.enCours()) {           // jamais réécrire le dossier d'un jeu ouvert (12/12/2026)
+                    Platform.runLater(() -> {
+                        status.setText(JeuOuvert.MESSAGE);
+                        progress.setProgress(0);
+                        play.setDisable(false);
+                        setPlayBusy(false);
+                        refreshPlayButton();
+                    });
+                    return;
+                }
                 // Self-heal stale servers.dat BEFORE the modpack sync. The clean
                 // server list is shipped firstInstallOnly, so it's only re-pulled
                 // if the local copy is ABSENT — the sanitizer deletes it when it
@@ -524,6 +595,7 @@ public final class LanceurJeu {
                 // always installs the loader specified by the modpack publisher,
                 // not a hardcoded one that drifts out of sync.
                 String fabricVer = readFabricVersionFromManifest();
+                long debutJeu = System.currentTimeMillis();   // les fichiers de plantage écrits depuis comptent (FinDuJeu)
                 Process proc = MinecraftLauncher.launch(account, ramMb, true, fabricVer, new MinecraftLauncher.Listener() {
                     @Override public void onStatus(String s) {
                         Platform.runLater(() -> status.setText(s));
@@ -533,42 +605,7 @@ public final class LanceurJeu {
                     }
                 });
 
-                if (proc != null) fr.nylerp.launcher.discord.ActiviteDiscord.jeuLance();   // « En jeu sur … » et son chrono
-                Platform.runLater(() -> {
-                    status.setText("Jeu en cours de lancement…");
-                    progress.setProgress(1);
-                    playLabel.setText("EN COURS");
-                    playLabel.setFont(Fonts.bold(18));
-                    playIcon.setVisible(false);
-                    playIcon.setManaged(false);
-                    play.setDisable(true);
-                });
-
-                // Watch the MC process and reset UI when it exits
-                if (proc != null) {
-                    new Thread(() -> {
-                        try { proc.waitFor(); } catch (InterruptedException ignored) {}
-                        Platform.runLater(() -> {
-                            status.setText("Prêt à jouer");
-                            progress.setProgress(0);
-                            play.setDisable(false);
-                            setPlayBusy(false);
-                            refreshPlayButton();
-                        });
-                    }, "MC-Watch").start();
-                }
-
-                // Fermer le launcher au lancement (réglage « closeOnLaunch », activé par défaut).
-                // ~4 s de délai pour laisser la fenêtre Minecraft apparaître avant de fermer,
-                // sinon l'utilisateur voit un court instant sans aucune fenêtre.
-                // Refonte 2026-10 : avec l'icône de barre système, la fenêtre se RANGE (le launcher
-                // reste là pour les annonces) ; sans elle, Fond quitte exactement comme avant.
-                if (proc != null && Settings.get().closeOnLaunch) {
-                    new Thread(() -> {
-                        try { Thread.sleep(4000); } catch (InterruptedException ignored) {}
-                        Platform.runLater(fr.nylerp.launcher.fond.Fond::fermerApresLancement);
-                    }, "CloseOnLaunch").start();
-                }
+                suivreLeJeu(proc, debutJeu, fr.nylerp.launcher.config.AppPaths.gameDir());
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     status.setText(messageLisible(ex));

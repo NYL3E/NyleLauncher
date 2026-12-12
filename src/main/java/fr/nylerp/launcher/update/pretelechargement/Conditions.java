@@ -1,6 +1,5 @@
 package fr.nylerp.launcher.update.pretelechargement;
 
-import fr.nylerp.launcher.config.AppPaths;
 import fr.nylerp.launcher.update.ModpackUpdater;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,7 +7,6 @@ import org.slf4j.LoggerFactory;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -33,7 +31,7 @@ final class Conditions {
     }
 
     static Conditions systeme() {
-        return new Conditions(memoriser(Conditions::jeuLanceParLeLauncher, 2_000),
+        return new Conditions(memoriser(fr.nylerp.launcher.jeu.JeuOuvert::enCours, 2_000),
                 ModpackUpdater::syncEnCours,
                 memoriser(Conditions::connexionFactureeLinux, 10 * 60_000));
     }
@@ -44,23 +42,6 @@ final class Conditions {
 
     boolean doitAttendre() {
         return jeuEnCours.getAsBoolean() || synchroEnCours.getAsBoolean() || connexionFacturee.getAsBoolean();
-    }
-
-    /**
-     * Un Minecraft lancé par le launcher tourne-t-il ? Le jeu s'exécute toujours avec le Java que le
-     * launcher installe sous sa racine ({@code runtime/jdk-21}, voir {@code JavaRuntime}) : il suffit
-     * de chercher un processus dont l'exécutable est là. {@code ProcessHandle.Info.command()} est
-     * disponible sur Windows, macOS et Linux pour les processus de l'utilisateur.
-     */
-    static boolean jeuLanceParLeLauncher() {
-        try {
-            String runtime = AppPaths.rootDir().resolve("runtime").toAbsolutePath().normalize().toString();
-            return ProcessHandle.allProcesses()
-                    .anyMatch(p -> p.info().command().map(c -> Path.of(c).toAbsolutePath().normalize().toString()
-                            .startsWith(runtime)).orElse(false));
-        } catch (Exception e) {
-            return false;
-        }
     }
 
     /**
