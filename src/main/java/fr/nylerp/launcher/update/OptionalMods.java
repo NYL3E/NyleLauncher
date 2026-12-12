@@ -130,6 +130,67 @@ public final class OptionalMods {
                 m -> m == ModeDeJeu.POKENYLE)
     );
 
+    /** Un fichier DU PACK que le joueur peut refuser (12/12/2026, Nvidium).
+     *
+     *  <p>À l'inverse des {@link #ENTRIES}, il reste dans le manifeste du pack : les joueurs
+     *  CurseForge / Modrinth (AutoModpack) le reçoivent comme avant. C'est le launcher qui, réglage
+     *  coupé, ne l'installe pas ({@link #retenus}) et le retire de {@code mods/}
+     *  ({@link #retirerRefuses}). Désigné par le DÉBUT de son chemin dans le manifeste, pour
+     *  survivre à un changement de version du jar.
+     *
+     *  @param prefixeChemin début du chemin dans le manifeste, ex. {@code mods/nvidium-}
+     *  @param garde         réglage du joueur : vrai = le fichier est installé (défaut)
+     *  @param modes         modes de jeu où le refus s'applique ; ailleurs le fichier est ordinaire */
+    public record Refusable(String prefixeChemin, BooleanSupplier garde, Predicate<ModeDeJeu> modes) {
+        /** Ce chemin du manifeste (ou de {@code mods/}) est-il refusé par le joueur dans ce mode ? */
+        public boolean refuse(String chemin, ModeDeJeu mode) {
+            if (chemin == null || !modes.test(mode) || garde.getAsBoolean()) return false;
+            String c = chemin.replace('\\', '/');
+            return c.regionMatches(true, 0, prefixeChemin, 0, prefixeChemin.length());
+        }
+    }
+
+    public static final List<Refusable> PACK_REFUSABLES = List.of(
+            // Nvidium : rendu du terrain par mesh shaders, cartes NVIDIA récentes seulement (il se coupe
+            // seul ailleurs). Owner 12/12/2026 : à pouvoir couper si une carte NVIDIA bugue à cause de lui.
+            new Refusable("mods/nvidium-", () -> Settings.get().nvidium, m -> m == ModeDeJeu.POKENYLE));
+
+    /** Le joueur refuse-t-il ce fichier du manifeste dans ce mode ? */
+    public static boolean refuse(String chemin, ModeDeJeu mode) {
+        for (Refusable r : PACK_REFUSABLES) if (r.refuse(chemin, mode)) return true;
+        return false;
+    }
+
+    /** Les fichiers du manifeste moins ceux que le joueur refuse : ni téléchargés, ni vérifiés,
+     *  ni comptés comme managés par le nettoyage. */
+    public static List<ManifestEntry> retenus(List<ManifestEntry> fichiers, ModeDeJeu mode) {
+        List<ManifestEntry> out = new ArrayList<>(fichiers.size());
+        for (ManifestEntry e : fichiers) if (e == null || !refuse(e.path, mode)) out.add(e);
+        return out;
+    }
+
+    /** Retire de {@code mods/} les jars refusés (toute version : la règle est le préfixe). Rend le
+     *  nombre de fichiers supprimés. Ne lève jamais : un échec ne doit pas bloquer le lancement. */
+    public static int retirerRefuses(Path modsDir, ModeDeJeu mode) {
+        if (!Files.isDirectory(modsDir)) return 0;
+        int n = 0;
+        try (var liste = Files.list(modsDir)) {
+            for (Path p : (Iterable<Path>) liste::iterator) {
+                if (!Files.isRegularFile(p) || !refuse("mods/" + p.getFileName(), mode)) continue;
+                try {
+                    Files.deleteIfExists(p);
+                    n++;
+                    LOG.info("Mod du pack refusé par le joueur, retiré : {}", p.getFileName());
+                } catch (Exception ex) {
+                    LOG.warn("Impossible de retirer {} : {}", p.getFileName(), ex.toString());
+                }
+            }
+        } catch (Exception ex) {
+            LOG.warn("retirerRefuses : {}", ex.toString());
+        }
+        return n;
+    }
+
     /** Filenames the launcher itself shipped as optional but that have been
      *  removed from the registry (e.g. Bobby — superseded by Distant
      *  Horizons). {@link #applyAll()} unconditionally deletes any of these
@@ -205,6 +266,9 @@ public final class OptionalMods {
                 }
             }
         }
+        // Fichiers du pack refusés par le joueur (Nvidium) : déjà retirés par la synchronisation,
+        // repris ici pour « Lancer quand même » après une synchronisation échouée.
+        retirerRefuses(modsDir, mode);
         for (Entry e : ENTRIES) {
             if (!e.appliesTo(mode)) continue;   // hors de son mode : ni installé, ni supprimé
             try {

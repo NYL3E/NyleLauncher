@@ -701,10 +701,18 @@ public class SettingsView extends BorderPane {
                             + "il interroge les manettes en permanence et pèse sur la fluidité.",
                     Settings.get().optionalControlify,
                     v -> { Settings.get().optionalControlify = v; Settings.get().save(); }));
+            // Nvidium : mod DU PACK, allumé par défaut ; coupé, le launcher ne l'installe plus
+            // (OptionalMods.PACK_REFUSABLES). Owner 12/12/2026.
+            lignes.add(optionalModRow(
+                    "Nvidium (cartes NVIDIA)",
+                    "Accélère l'affichage du terrain sur les cartes NVIDIA récentes. "
+                            + "À couper si le jeu plante ou s'affiche mal. Sans effet sur AMD, Intel et Mac.",
+                    Settings.get().nvidium,
+                    v -> { Settings.get().nvidium = v; Settings.get().save(); }));
         }
         lignes.add(openModsRow);
         return section("Mods optionnels", Elements.carte(
-                "Mods que tu peux activer en plus du modpack. Ils seront téléchargés au prochain lancement.",
+                "Mods que tu peux activer ou couper. Le changement s'applique au prochain lancement.",
                 lignes.toArray(new javafx.scene.Node[0])));
     }
 

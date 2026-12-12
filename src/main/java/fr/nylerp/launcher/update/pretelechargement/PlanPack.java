@@ -111,6 +111,7 @@ final class PlanPack {
         long deja = 0;
         for (ManifestEntry e : distant.files) {
             if (e.path == null || e.url == null || !Reserve.valide(e.sha256)) continue;
+            if (fr.nylerp.launcher.update.OptionalMods.refuse(e.path, mode)) continue;  // coupé par le joueur (Nvidium)
             String sha = e.sha256.toLowerCase(Locale.ROOT);
             Path fichier = jeu.resolve(e.path).normalize();
             if (!fichier.startsWith(jeu)) continue;  // chemin hors du dossier de jeu : jamais

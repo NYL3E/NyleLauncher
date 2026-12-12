@@ -70,6 +70,10 @@ public final class Settings {
     /** Controlify (manettes) — mod optionnel du mode POKÉNYLE seulement (15/10/2026), coupé
      *  par défaut : il a quitté le pack pokényle (natifs SDL, à-coups mesurés au rendu). */
     public boolean optionalControlify       = false;
+    /** Nvidium (12/12/2026) — mod DU PACK pokényle que le joueur peut couper (OptionalMods.PACK_REFUSABLES) :
+     *  coupé, le launcher ne l'installe plus et le retire de mods/. Allumé par défaut ; clé absente d'un
+     *  ancien fichier = allumé (Gson passe par le constructeur sans argument). */
+    public boolean nvidium                  = true;
     /** Persists the launcher's mute toggle (ambient + music) across sessions
      *  so players who silenced the launcher once don't have to do it on
      *  every start. */

@@ -175,6 +175,13 @@ public final class ModpackUpdater {
         Path gameDir = AppPaths.gameDir();
         Path modsDir = gameDir.resolve("mods");
 
+        // Fichiers du pack que le joueur a coupés dans les réglages (Nvidium, 12/12/2026) : le cache
+        // garde le manifeste entier, mais la suite (téléchargement, contrôle d'empreinte, nettoyage)
+        // ne les voit plus, et le jar déjà en place est retiré.
+        fr.nylerp.launcher.config.ModeDeJeu mode = fr.nylerp.launcher.config.ModeDeJeu.courant();
+        remote.files = OptionalMods.retenus(remote.files, mode);
+        OptionalMods.retirerRefuses(modsDir, mode);
+
         // Filenames of mods/ entries in the current manifest (the canonical
         // versions we must end up with exactly once each).
         Set<String> modsManifestNames = new HashSet<>();
