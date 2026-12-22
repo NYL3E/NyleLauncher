@@ -184,6 +184,9 @@ public final class Fond {
     /** Arrête complètement le launcher (menu « Quitter » de l'icône). */
     public static void quitter() {
         LOG.info("Fond : arrêt demandé");
+        // JavaFX ferme ses fenêtres pendant que la machine virtuelle s'arrête et peut lever une erreur à cet instant :
+        // ce n'est pas un plantage, le joueur ne doit pas se voir proposer un rapport au lancement suivant.
+        Thread.setDefaultUncaughtExceptionHandler((fil, e) -> LOG.info("Fond : sans suite, pendant l'arrêt ({})", e.toString()));
         if (barre != null) barre.retirer();
         if (veilleMac != null) veilleMac.shutdownNow();
         Relais.arreter();
