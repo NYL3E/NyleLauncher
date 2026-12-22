@@ -8,6 +8,7 @@ import fr.nylerp.launcher.ui.kit.Polices;
 import fr.nylerp.launcher.ui.kit.TitreEclats;
 import fr.nylerp.launcher.ui.univers.ImagesDistantes;
 import fr.nylerp.launcher.ui.univers.UniversPokenyle;
+import fr.nylerp.launcher.univers.AccesMinijeux;
 import fr.nylerp.launcher.univers.Services;
 import fr.nylerp.launcher.update.CheminsMedias;
 import javafx.animation.KeyFrame;
@@ -37,9 +38,9 @@ import javafx.util.Duration;
 import java.util.function.Consumer;
 
 /**
- * Le choix d'univers du premier lancement : deux grandes cartes, chacune avec son image, une phrase
- * et son état. Ensuite on arrive directement dans le dernier univers, et le segment de l'en-tête
- * permet de basculer.
+ * Le choix d'univers du premier lancement : trois grandes cartes, chacune avec son image et son
+ * état. Ensuite on arrive directement dans le dernier univers, et le segment de l'en-tête permet de
+ * basculer.
  */
 final class ChoixUnivers extends StackPane {
 
@@ -75,7 +76,12 @@ etatPkn, ouvert ? "#22C55E" : "#10a7e6",
             if (etatNylerp != null) etatNylerp.setText(n >= 0 ? "En ligne · " + n + (n > 1 ? " joueurs" : " joueur") : "Hors ligne");
         }));
 
-        HBox cartes = new HBox(Jetons.rem(1.8), cartePkn, carteNyl);
+        boolean minijeuxOuverts = AccesMinijeux.autorise(compte);
+        StackPane carteMini = carte(CheminsMedias.CARTE_MINIJEUX_2X, "/images/univers/carte-minijeux-2x.jpg",
+                minijeuxOuverts ? "Ouvert" : "Ouverture " + Services.etatPokenyle.libelleOuvertureMinijeux(),
+                minijeuxOuverts ? "#22C55E" : "#10a7e6", ModeDeJeu.MINIJEUX, null);
+
+        HBox cartes = new HBox(Jetons.rem(1.8), cartePkn, carteNyl, carteMini);
         cartes.setAlignment(Pos.CENTER);
         VBox colonne = new VBox(Jetons.rem(1.1), titre, cartes);
         colonne.setAlignment(Pos.CENTER);

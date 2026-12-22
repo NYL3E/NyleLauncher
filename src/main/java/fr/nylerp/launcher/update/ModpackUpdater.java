@@ -85,6 +85,7 @@ public final class ModpackUpdater {
             String remoteJson = Downloader.toStringPatient(manifestUrl(), 45, 3);
             Manifest remote = GSON.fromJson(remoteJson, Manifest.class);
             if (remote == null || remote.version == null) { lastCheckFailed = true; return false; }
+            if (remote.jeux != null) jeux = remote.jeux;
 
             Path cache = AppPaths.manifestCache();
             if (!Files.exists(cache)) return true;
@@ -96,6 +97,25 @@ public final class ModpackUpdater {
             lastCheckFailed = true;
             return false;
         }
+    }
+
+    private static volatile Map<String, Manifest.Jeu> jeux;
+
+    /**
+     * Ce que le pack des mini-jeux dit de ce jeu : lu dans le dernier manifeste vu, sinon dans celui gardé à
+     * l'installation. {@code null} si on n'en sait rien — l'écran n'affiche alors aucun chiffre.
+     */
+    public static Manifest.Jeu jeu(String id) {
+        if (jeux == null) {
+            try {
+                Path cache = AppPaths.manifestCache(fr.nylerp.launcher.config.ModeDeJeu.MINIJEUX);
+                Manifest m = Files.exists(cache) ? GSON.fromJson(fr.nylerp.launcher.util.LectureTexte.lire(cache), Manifest.class) : null;
+                if (m != null && m.jeux != null) jeux = m.jeux;
+            } catch (Exception e) {
+                LOG.warn("Jeux du pack illisibles : {}", e.toString());
+            }
+        }
+        return jeux == null ? null : jeux.get(id);
     }
 
     /**

@@ -60,14 +60,17 @@ public final class MinecraftLauncher {
         FabricInstaller.Result fabric = FabricInstaller.install(Constants.MC_VERSION, loaderVer);
 
         Path gameDir = AppPaths.gameDir();
-        // Ensure the modpack's required resource pack is in the active list of
-        // options.txt — without this, a player who already had options.txt
-        // (firstInstallOnly path) sees the pack downloaded into resourcepacks/
-        // but inactive in their pack stack.
-        OptionsTxtMigration.ensureResourcePackEnabled(gameDir, "NYLERP-PACK.zip");
-        // One-shot keybind defaults for existing players (Tom's terminal + PointBlank
-        // unbound, perspective Y→F5). New players get these from the shipped options.txt.
-        OptionsTxtMigration.applyKeybindDefaultsOnce(gameDir);
+        // Les mini-jeux n'ont ni ce pack de ressources ni ces mods : leur options.txt reste celui du joueur.
+        if (fr.nylerp.launcher.config.ModeDeJeu.courant() != fr.nylerp.launcher.config.ModeDeJeu.MINIJEUX) {
+            // Ensure the modpack's required resource pack is in the active list of
+            // options.txt — without this, a player who already had options.txt
+            // (firstInstallOnly path) sees the pack downloaded into resourcepacks/
+            // but inactive in their pack stack.
+            OptionsTxtMigration.ensureResourcePackEnabled(gameDir, "NYLERP-PACK.zip");
+            // One-shot keybind defaults for existing players (Tom's terminal + PointBlank
+            // unbound, perspective Y→F5). New players get these from the shipped options.txt.
+            OptionsTxtMigration.applyKeybindDefaultsOnce(gameDir);
+        }
         // Pokényle : Complementary Reimagined choisi dans Iris + profil allégé, UNE SEULE FOIS
         // par instance (marqueur .nyle_shaders_v1) — le choix du joueur (touche K) tient ensuite.
         fr.nylerp.launcher.update.ShaderDefaults.applyIrisDefaultsOnce(

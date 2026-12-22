@@ -44,7 +44,7 @@ import java.util.Optional;
  * <ul>
  *   <li><b>ouvert pour ce joueur</b> (ouverture générale, testeur distant, ou testeur historique de
  *       {@link SelecteurMode}) : « Jouer », branché sur le {@link LanceurJeu} ;</li>
- *   <li><b>pas encore ouvert</b> : compte à rebours (date connue) ou libellé (« mi-décembre »), « Me prévenir »,
+ *   <li><b>pas encore ouvert</b> : compte à rebours (date connue) ou libellé (« le 9 janvier »), « Me prévenir »,
  *       liste d'attente si Discord est actif. AUCUN pré-téléchargement : il est réservé à ceux qui peuvent déjà
  *       jouer (décision de l'owner, 16/10/2026).</li>
  * </ul>
@@ -69,9 +69,9 @@ public final class UniversPokenyle extends StackPane {
     /** La vitrine des mécènes : leurs Pokémon passent dans le pré, juste au-dessus du fond (avec sa parallaxe). */
     private final VitrineMecenes vitrine;
     private final StackPane zoneAction = new StackPane();
-    /** La capsule « Ouverture mi-décembre » / compte à rebours : sous le logo, dans le ciel (jamais sur les Poké Balls). */
+    /** La capsule « Ouverture le 9 janvier » / compte à rebours : sous le logo, dans le ciel (jamais sur les Poké Balls). */
     private final StackPane zoneEtat = new StackPane();
-    private final LogoPokenyle logo;
+    private final LogoUnivers logo;
     private final BlocLancement blocOuvert;
     private final Timeline seconde;
     private String etatAffiche = "";
@@ -139,7 +139,7 @@ public final class UniversPokenyle extends StackPane {
         voile.setStyle("-fx-background-color: linear-gradient(to right, rgba(30,80,150,0.30) 0%, rgba(30,80,150,0.0) 46%);");
 
         // ── logo (remplace le titre en texte) ──
-        logo = new LogoPokenyle();
+        logo = LogoUnivers.pokenyle();
 
         blocOuvert = new BlocLancement(lanceur, false, "POKÉNYLE", Pos.TOP_LEFT);
         zoneAction.setAlignment(Pos.TOP_LEFT);

@@ -204,7 +204,7 @@ public final class Vitrine {
         champ.setPrefWidth(Jetons.rem(12));
         javafx.scene.control.Button valider = new javafx.scene.control.Button("Valider");
         valider.getStyleClass().add("kit-valider");
-        Label capsule = new Label("Ouverture mi-décembre · premium ou crack");
+        Label capsule = new Label("Ouverture le 9 janvier");
         capsule.getStyleClass().add("kit-capsule");
         textes.getChildren().addAll(corps, champ, valider, capsule);
         controles.getChildren().add(textes);

@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
  * <ul>
  *   <li>pose {@link Services#preTelechargeur} (l'interface lit l'état et la taille de chaque univers,
  *       et lance « Pré-télécharger » par {@link PreTelechargeur#demarrer}) ;</li>
- *   <li>évalue les deux univers quelques secondes après le démarrage (taille à afficher) ;</li>
+ *   <li>évalue les univers suivis quelques secondes après le démarrage (taille à afficher) ;</li>
  *   <li>puis, toutes les {@link #intervalle}, si {@code Settings.preTelechargement} est vrai,
  *       télécharge en fond les mises à jour des univers déjà joués, et nettoie la réserve.</li>
  * </ul>
@@ -79,7 +79,7 @@ public final class PreTelechargement {
     }
 
     private static void evaluerTout(PreTelechargeurPack p) {
-        for (String u : PreTelechargeurPack.UNIVERS) p.evaluer(u);
+        for (String u : PreTelechargeurPack.univers()) p.evaluer(u);
     }
 
     /** Un passage de la minuterie : fond des univers déjà joués, puis ménage de la réserve. */
@@ -88,7 +88,7 @@ public final class PreTelechargement {
             boolean actif = Settings.get().preTelechargement;
             List<Future<?>> taches = new ArrayList<>();
             boolean complet = true;
-            for (String u : PreTelechargeurPack.UNIVERS) {
+            for (String u : PreTelechargeurPack.univers()) {
                 Future<?> f = actif && p.permis(u) && new PlanPack(u).dejaJoue() ? p.demarrerAuto(u) : p.evaluer(u);
                 if (f == null) complet = false;  // une tâche (premier plan) tourne déjà : ménage plus tard
                 else taches.add(f);

@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
  *
  * <h2>Quand l'activité se montre</h2>
  * Fenêtre ouverte (« Dans le lanceur »), mise à jour ou lancement en cours (« Mise à jour du jeu… »),
- * jeu en cours (« En jeu sur Pokényle » ou « En jeu sur NyleRP », avec le chrono). Launcher seul dans la
+ * jeu en cours (« En jeu sur Pokényle », « En jeu sur NyleRP », « En jeu sur le BedWars », avec le chrono). Launcher seul dans la
  * barre système, sans jeu : aucune activité (un PC simplement allumé ne doit pas afficher « Joue à
  * NyleLauncher » toute la journée) ; la clé distante {@code discordEnFond} peut renverser cette règle.
  *
@@ -46,7 +46,8 @@ public final class ActiviteDiscord {
     private static volatile boolean fenetreVisible;
     private static volatile boolean occupe;
     private static volatile boolean enJeu;
-    private static volatile boolean jeuPokenyle;
+    /** L'univers du jeu lancé (celui du launcher a pu changer depuis). */
+    private static volatile ModeDeJeu jeu = ModeDeJeu.NYLERP;
     private static volatile long debutJeu;
     /** Le jeu lancé a le mod {@code nylepresence} : c'est lui qui parle tant qu'il tourne. */
     private static volatile boolean modEnJeu;
@@ -87,7 +88,7 @@ public final class ActiviteDiscord {
 
     /** Le processus du jeu vient de démarrer, sur l'univers courant. */
     public static void jeuLance() {
-        try { jeuPokenyle = ModeDeJeu.courant() == ModeDeJeu.POKENYLE; } catch (Throwable ignore) { }
+        try { jeu = ModeDeJeu.courant(); } catch (Throwable ignore) { }
         debutJeu = System.currentTimeMillis() / 1000L;
         try { modEnJeu = modPresenceDans(fr.nylerp.launcher.config.AppPaths.modsDir()); } catch (Throwable t) { modEnJeu = false; }
         enJeu = true;
@@ -162,9 +163,21 @@ public final class ActiviteDiscord {
         if (enJeu && modEnJeu) return null; // le mod du jeu parle : une seule source à la fois
         Activite.Phase phase = enJeu ? Activite.Phase.EN_JEU
                 : occupe ? Activite.Phase.MISE_A_JOUR : Activite.Phase.LANCEUR;
-        boolean pokenyle = enJeu ? jeuPokenyle : ModeDeJeu.courant() == ModeDeJeu.POKENYLE;
+        ModeDeJeu univers = enJeu ? jeu : ModeDeJeu.courant();
         SourceEtatPokenyle c = config();
-        return Activite.pour(new Activite.Situation(phase, fenetreVisible, pokenyle, debutJeu,
-                c.discordEnFond(), "details".equalsIgnoreCase(c.discordStatut()), c.discordImage()));
+        return nommerMinijeux(univers, Activite.pour(new Activite.Situation(phase, fenetreVisible, univers == ModeDeJeu.POKENYLE,
+                debutJeu, c.discordEnFond(), "details".equalsIgnoreCase(c.discordStatut()), c.discordImage())));
+    }
+
+    /**
+     * {@link Activite} est partagée telle quelle avec le mod {@code nylepresence} et ne connaît que deux univers : dans les
+     * mini-jeux, on remplace ici le nom de NyleRP par celui du jeu.
+     */
+    static JsonObject nommerMinijeux(ModeDeJeu univers, JsonObject activite) {
+        if (univers != ModeDeJeu.MINIJEUX || activite == null || !activite.has("details")) return activite;
+        String d = activite.get("details").getAsString();
+        if (d.equals(Activite.TEXTE_EN_JEU_NYLERP)) activite.addProperty("details", "En jeu sur le BedWars");
+        else if (d.equals("NyleRP")) activite.addProperty("details", "BedWars");
+        return activite;
     }
 }

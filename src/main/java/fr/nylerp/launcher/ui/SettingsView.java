@@ -193,7 +193,7 @@ public class SettingsView extends BorderPane {
         // Mémoire « Auto » (15/10/2026) : le curseur affiche la valeur choisie pour ce PC ; le
         // déplacer repasse en manuel et garde la valeur choisie.
         long physMb = fr.nylerp.launcher.util.SystemRam.totalMb();
-        int autoMb = Settings.autoRamMb(physMb);
+        int autoMb = Settings.autoRamMb(physMb, fr.nylerp.launcher.config.ModeDeJeu.courant());
         int autoGb = autoMb / 1024;
         int startGb = Settings.get().ramAuto ? autoGb
                 : Math.max(2, Math.min(16, Settings.get().ramMb / 1024));
@@ -640,6 +640,11 @@ public class SettingsView extends BorderPane {
     // ── Mods optionnels ─────────────────────────────────────────────────────
 
     private VBox modsSection() {
+        if (fr.nylerp.launcher.config.ModeDeJeu.courant() == fr.nylerp.launcher.config.ModeDeJeu.MINIJEUX) {
+            return section("Mods optionnels", Elements.carte(
+                    "Aucun dans les mini-jeux : leur pack est fait pour la vitesse. Tes choix pour NyleRP et Pokényle sont gardés.",
+                    ligneDossierMods()));
+        }
         HBox litematicaRow = optionalModRow(
                 "Litematica",
                 "Prévisualisation et construction assistée par schémas.",
@@ -678,12 +683,6 @@ public class SettingsView extends BorderPane {
                 Settings.get().optionalPunchy,
                 v -> { Settings.get().optionalPunchy = v; Settings.get().save(); });
 
-        Button openMods = folderButton("Ouvrir le dossier des mods",
-                () -> openInExplorer(fr.nylerp.launcher.config.AppPaths.gameDir().resolve("mods").toFile()));
-        HBox openModsRow = new HBox(openMods);
-        openModsRow.setAlignment(Pos.CENTER_LEFT);
-        openModsRow.setPadding(new Insets(rem(0.6), 0, rem(0.2), 0));
-
         java.util.List<javafx.scene.Node> lignes = new java.util.ArrayList<>(
                 java.util.List.of(litematicaRow, irisRow, dhRow, punchyRow));
         if (pokenyle) {
@@ -703,10 +702,19 @@ public class SettingsView extends BorderPane {
                     Settings.get().nvidium,
                     v -> { Settings.get().nvidium = v; Settings.get().save(); }));
         }
-        lignes.add(openModsRow);
+        lignes.add(ligneDossierMods());
         return section("Mods optionnels", Elements.carte(
                 "Mods que tu peux activer ou couper. Le changement s'applique au prochain lancement.",
                 lignes.toArray(new javafx.scene.Node[0])));
+    }
+
+    private HBox ligneDossierMods() {
+        Button openMods = folderButton("Ouvrir le dossier des mods",
+                () -> openInExplorer(fr.nylerp.launcher.config.AppPaths.gameDir().resolve("mods").toFile()));
+        HBox openModsRow = new HBox(openMods);
+        openModsRow.setAlignment(Pos.CENTER_LEFT);
+        openModsRow.setPadding(new Insets(rem(0.6), 0, rem(0.2), 0));
+        return openModsRow;
     }
 
     /** Une ligne de mod optionnel : intitulé + explication à gauche, interrupteur à droite. */
@@ -779,7 +787,7 @@ public class SettingsView extends BorderPane {
             try {
                 java.nio.file.Path st = fr.nylerp.launcher.config.AppPaths.launcherState();
                 java.nio.file.Files.deleteIfExists(st.resolve("hashcache.json"));
-                java.nio.file.Files.deleteIfExists(st.resolve("manifest.json"));
+                java.nio.file.Files.deleteIfExists(fr.nylerp.launcher.config.AppPaths.manifestCache());   // celui de CET univers
                 java.nio.file.Files.deleteIfExists(fr.nylerp.launcher.config.AppPaths.gameDir().resolve(".nyle_managed_mods"));
                 fr.nylerp.launcher.update.ServerListSanitizer.sweep();
                 new fr.nylerp.launcher.update.ModpackUpdater(new fr.nylerp.launcher.update.ModpackUpdater.Listener() {

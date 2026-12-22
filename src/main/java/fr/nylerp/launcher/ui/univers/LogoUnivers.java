@@ -16,26 +16,27 @@ import javafx.stage.Screen;
 import javafx.util.Duration;
 
 /**
- * Le gros logo officiel de Pokényle (POKÉ orange et jaune, NYLE argent, contour violet) : il remplace le titre
- * en texte de l'écran de l'univers. Deux PNG détourés sont embarqués dans le jar (jamais de réseau : le logo est
- * là hors ligne et au premier démarrage) ; on prend celui qui correspond à la taille réelle en pixels de
- * l'écran, chargé directement à cette largeur (filtre de qualité de {@link Image}, pas de réduction brutale).
+ * Le gros logo d'un univers (Pokényle, Mini-jeux) : il remplace le titre en texte de son écran. Deux PNG détourés sont
+ * embarqués dans le jar (jamais de réseau : le logo est là hors ligne et au premier démarrage) ; on prend celui qui
+ * correspond à la taille réelle en pixels de l'écran, chargé directement à cette largeur (filtre de qualité de
+ * {@link Image}, pas de réduction brutale).
  */
-final class LogoPokenyle extends ImageView {
+final class LogoUnivers extends ImageView {
 
-    private static final String LOGO_1X = "/images/univers/logo-pokenyle-titre-560.png";
-    private static final String LOGO_2X = "/images/univers/logo-pokenyle-titre-1120.png";
-    /** Largeur d'affichage en rem du site : 20 rem = environ 410 px dans la fenêtre de 1180 px. */
-    private static final double LARGEUR_REM = 20;
+    /** POKÉ orange et jaune, NYLE argent, contour violet ; 20 rem = environ 410 px dans la fenêtre de 1180 px. */
+    static LogoUnivers pokenyle() { return new LogoUnivers("pokenyle", 20, "Pokényle"); }
 
-    LogoPokenyle() {
-        double largeur = Jetons.rem(LARGEUR_REM);
+    /** MINI aux quatre couleurs d'équipe, JEUX argent, même contour ; plus carré, donc moins large à hauteur égale. */
+    static LogoUnivers minijeux() { return new LogoUnivers("minijeux", 13, "Mini-jeux"); }
+
+    private LogoUnivers(String univers, double largeurRem, String nom) {
+        double largeur = Jetons.rem(largeurRem);
         double sortie = 1;
         try { sortie = Screen.getPrimary().getOutputScaleX(); } catch (Throwable ignored) { }
         double pixels = largeur * Math.max(1, sortie);
         // le 1x (560 px) suffit tant qu'il n'est pas agrandi ; au-delà, le 2x (1120 px)
-        String source = pixels <= 560 ? LOGO_1X : LOGO_2X;
-        Image image = new Image(LogoPokenyle.class.getResourceAsStream(source), Math.ceil(pixels), 0, true, true);
+        String source = "/images/univers/logo-" + univers + "-titre-" + (pixels <= 560 ? 560 : 1120) + ".png";
+        Image image = new Image(LogoUnivers.class.getResourceAsStream(source), Math.ceil(pixels), 0, true, true);
         setImage(image);
         setPreserveRatio(true);
         setSmooth(true);
@@ -44,7 +45,7 @@ final class LogoPokenyle extends ImageView {
         // ombre douce et sombre sous le logo, pour le détacher du ciel (ni halo blanc ni contour)
         setEffect(new DropShadow(BlurType.GAUSSIAN, Color.rgb(8, 30, 80, 0.42), Jetons.rem(1.1), 0, 0, Jetons.rem(0.35)));
         setAccessibleRole(AccessibleRole.IMAGE_VIEW);
-        setAccessibleText("Pokényle");
+        setAccessibleText(nom);
     }
 
     /** Entrée en douceur : fondu et légère montée en 250 ms ; sans animation si les animations sont réduites. */

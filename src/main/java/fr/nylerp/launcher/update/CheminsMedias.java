@@ -46,6 +46,8 @@ public final class CheminsMedias {
     // ── Cartes d'univers et logos (réservé) ─────────────────────────────────────────────────
     public static final String CARTE_POKENYLE_2X = "univers/carte-pokenyle@2x.jpg";
     public static final String CARTE_NYLERP_2X   = "univers/carte-nylerp@2x.jpg";
+    /** Mini-jeux : les images vivent DANS le jar ; un paquet peut remplacer la carte. */
+    public static final String CARTE_MINIJEUX_2X = "univers/carte-minijeux@2x.jpg";
     /** Logos en 2x, aux noms livrés par l'agent du site (16/10) : texte en 44 et 88 px de haut (1x),
      *  et l'icône carrée aux mêmes hauteurs (la tête de Pikachu pour Pokényle, le coffre pour NyleRP). */
     public static final String LOGO_POKENYLE_ENTETE_2X = "logos/logo-pokenyle-44@2x.png";

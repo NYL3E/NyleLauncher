@@ -53,10 +53,22 @@ public final class ApercuCoquille extends Application {
     record Etat(boolean ouvert, Optional<ZonedDateTime> date, boolean crack, boolean discord) implements SourceEtatPokenyle {
         public boolean ouvertPour(String p) { return ouvert; }
         public Optional<ZonedDateTime> ouverture() { return date; }
-        public String libelleOuverture() { return "mi-décembre"; }
+        public String libelleOuverture() { return "le 9 janvier"; }
         public boolean crackAutorise() { return crack; }
         public String messageCrack() { return "Pokényle demande pour l'instant un compte Minecraft acheté. Les comptes crack arrivent à l'ouverture."; }
         public boolean discordActif() { return discord; }
+        public String discordUrl() { return "https://discord.gg/nyle"; }
+        public void surChangement(Runnable r) { }
+    }
+
+    /** Les mini-jeux ouverts à tous, ou pas encore ; Pokényle fermé. */
+    record EtatMinijeux(boolean minijeuxOuverts) implements SourceEtatPokenyle {
+        public boolean ouvertPour(String p) { return false; }
+        public Optional<ZonedDateTime> ouverture() { return Optional.empty(); }
+        public String libelleOuverture() { return "le 9 janvier"; }
+        public boolean crackAutorise() { return false; }
+        public String messageCrack() { return ""; }
+        public boolean discordActif() { return true; }
         public String discordUrl() { return "https://discord.gg/nyle"; }
         public void surChangement(Runnable r) { }
     }
@@ -108,6 +120,11 @@ public final class ApercuCoquille extends Application {
         // 6b. NyleRP : mise à jour en cours, puis erreur
         etape(() -> simuler("Mettre à jour", "Téléchargement du modpack · 498 / 1185 fichiers", 0.42), 1500, "06b-nylerp-maj");
         etape(() -> simuler("Jouer", "Impossible de joindre le serveur de mise à jour. Vérifie ta connexion.", 0), 1500, "06c-nylerp-erreur");
+        // 7. Mini-jeux : fermés, ouverts, mise à jour en cours, erreur
+        etape(() -> minijeux(premium, false), 4000, "07-minijeux-attente");
+        etape(() -> minijeux(premium, true), 3000, "07b-minijeux-ouvert");
+        etape(() -> { minijeux(premium, true); simuler("Mettre à jour", "Téléchargement du modpack · 21 / 34 fichiers", 0.62); }, 3000, "07c-minijeux-maj");
+        etape(() -> { minijeux(premium, true); simuler("Jouer", "Impossible de joindre le serveur de mise à jour. Vérifie ta connexion.", 0); }, 3000, "07d-minijeux-erreur");
         // 8. séquence du ciel (temps forcés) : Ho-Oh passe entre 8 s et 53 s
         etape(() -> pokenyle(premium, new Etat(false, Optional.empty(), false, false), PreTelechargeur.AUCUN), 3500, null);
         for (double t : new double[]{9, 16, 24, 32, 40}) {
@@ -144,6 +161,13 @@ public final class ApercuCoquille extends Application {
         montrer(new Coquille(ECH, compte, () -> {}, () -> {}, a -> {}, () -> {}));
     }
 
+    private void minijeux(Account compte, boolean ouverts) {
+        Services.etatPokenyle = new EtatMinijeux(ouverts);
+        Services.preTelechargeur = PreTelechargeur.AUCUN;
+        Settings.get().universVu = "minijeux";
+        montrer(new Coquille(ECH, compte, () -> {}, () -> {}, a -> {}, () -> {}));
+    }
+
     private static CielPokenyle trouverCiel(Node n) {
         if (n instanceof CielPokenyle c) return c;
         if (n instanceof javafx.scene.Parent p) for (Node e : p.getChildrenUnmodifiable()) {
@@ -164,11 +188,22 @@ public final class ApercuCoquille extends Application {
         barre.add(barre.size() - 2, c.elementsDroite());
     }
 
+    /** -Dbanc.etapes=01,07 : ne garde que les captures dont le nom commence ainsi (toutes sans ce réglage). */
+    private static final String[] VOULUES = System.getProperty("banc.etapes", "").split(",");
+
+    private static boolean voulue(String capture) {
+        if (VOULUES[0].isEmpty()) return true;
+        if (capture == null) return false;
+        for (String v : VOULUES) if (capture.startsWith(v)) return true;
+        return false;
+    }
+
     private void etape(Runnable action, long attenteMs, String capture) {
+        if (!voulue(capture)) return;
         etapes.add(() -> {
             try { action.run(); } catch (Throwable t) { t.printStackTrace(); }
             new Thread(() -> {
-                try { Thread.sleep(attenteMs); } catch (InterruptedException ignored) { }
+                try { Thread.sleep(attenteMs * Integer.getInteger("banc.lenteur", 1)); } catch (InterruptedException ignored) { }
                 Platform.runLater(() -> {
                     if (capture != null) capturer(capture);
                     suivante();
@@ -178,7 +213,7 @@ public final class ApercuCoquille extends Application {
     }
 
     private void suivante() {
-        if (etapes.isEmpty()) return;
+        if (etapes.isEmpty()) { Platform.exit(); return; }
         etapes.remove(0).run();
     }
 

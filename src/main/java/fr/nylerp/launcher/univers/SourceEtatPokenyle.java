@@ -16,7 +16,7 @@ public interface SourceEtatPokenyle {
     /** Date et heure exactes de l'ouverture, si elles sont annoncées. */
     Optional<ZonedDateTime> ouverture();
 
-    /** Libellé affiché quand la date exacte n'est pas connue, par exemple « mi-décembre ». */
+    /** Libellé affiché quand la date exacte n'est pas connue, par exemple « le 9 janvier ». */
     String libelleOuverture();
 
     /**
@@ -53,10 +53,16 @@ public interface SourceEtatPokenyle {
     /** Ce pseudo est-il dans la liste des testeurs (distante, ou celle intégrée hors ligne) ? Indépendant de l'ouverture. */
     default boolean estTesteur(String pseudo) { return false; }
 
+    /** Les mini-jeux sont-ils ouverts à tous ({@code minijeuxOuvert}) ? */
+    default boolean minijeuxOuverts() { return false; }
+
+    /** Ce qui suit « Ouverture » tant que les mini-jeux sont fermés ({@code minijeuxOuvertureLibelle}). */
+    default String libelleOuvertureMinijeux() { return "bientôt"; }
+
     SourceEtatPokenyle PAR_DEFAUT = new SourceEtatPokenyle() {
         @Override public boolean ouvertPour(String pseudo) { return false; }
         @Override public Optional<ZonedDateTime> ouverture() { return Optional.empty(); }
-        @Override public String libelleOuverture() { return "mi-décembre"; }
+        @Override public String libelleOuverture() { return "le 9 janvier"; }
         @Override public boolean crackAutorise() { return false; }
         @Override public String messageCrack() {
             return "Pokényle demande pour l'instant un compte Minecraft acheté.";

@@ -3,6 +3,7 @@ package fr.nylerp.launcher.ui.coquille;
 import fr.nylerp.launcher.auth.Account;
 import fr.nylerp.launcher.auth.AccountStore;
 import fr.nylerp.launcher.config.Constants;
+import fr.nylerp.launcher.config.ModeDeJeu;
 import fr.nylerp.launcher.ui.kit.BoutonCompte;
 import fr.nylerp.launcher.ui.kit.BoutonPilule;
 import fr.nylerp.launcher.ui.kit.Curseurs;
@@ -36,12 +37,11 @@ import javafx.util.Duration;
 
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 
 /**
  * L'en-tête de la coquille, posé DANS la barre de la fenêtre (la poignée de déplacement sépare les
- * deux groupes) : à gauche le logo de l'univers (la tête de Pikachu pour Pokényle, le coffre pour NyleRP), le choix
- * d'univers et le badge DEV ; à droite Discord, la
+ * deux groupes) : à gauche le logo de l'univers (la tête de Pikachu pour Pokényle, le coffre pour NyleRP, le lit pour
+ * les mini-jeux), le choix d'univers et le badge DEV ; à droite Discord, la
  * boutique et le compte (menu des comptes : changer, ajouter, retirer,
  * se déconnecter — repris de l'ancien menu de la capsule).
  */
@@ -52,36 +52,42 @@ final class EnTete {
     private final HBox gauche = new HBox();
     private final HBox droite = new HBox();
     private final Segment segment;
-    private final ImageView coffre = new ImageView();
-    private final Image logoPokenyle, coffreNylerp;
+    /** Le logo de l'univers affiché, et un logo par univers dans l'ordre de {@link ModeDeJeu#AFFICHES}. */
+    private final ImageView logo = new ImageView();
+    private final Image[] logos = new Image[ModeDeJeu.AFFICHES.size()];
     private final BoutonCompte compteBouton;
 
-    private IntConsumer surUnivers = i -> { };
+    private Consumer<ModeDeJeu> surUnivers = m -> { };
     private Runnable surBoutique = () -> { }, surDiscord = () -> { };
     private Runnable surAjouterCompte = () -> { }, surDeconnexion = () -> { };
     private Consumer<Account> surChangerCompte = a -> { };
     private boolean ignorerSegment;
 
     EnTete(Account compte) {
-        double h = Jetons.rem(1.15);
-        logoPokenyle = ImagesDistantes.classpath("/images/univers/logo-pokenyle-pikachu-44-2x.png", 0, 0);
-        coffreNylerp = ImagesDistantes.classpath("/images/univers/logo-nylerp-coffre-44-2x.png", 0, 0);
-        coffre.setFitHeight(Jetons.rem(1.75));
-        coffre.setPreserveRatio(true);
-        coffre.setSmooth(true);
-        coffre.setImage(fr.nylerp.launcher.config.ModeDeJeu.courant() == fr.nylerp.launcher.config.ModeDeJeu.POKENYLE
-                ? logoPokenyle : coffreNylerp);
-
-        ImageView lp = new ImageView(logoPokenyle), ln = new ImageView(coffreNylerp);
-        for (ImageView v : new ImageView[]{lp, ln}) { v.setFitHeight(h); v.setPreserveRatio(true); v.setSmooth(true); }
-        segment = new Segment(new String[]{"Pokényle", "NyleRP"}, new Node[]{lp, ln});
-        segment.choixProperty().addListener((o, a, b) -> { if (!ignorerSegment) surUnivers.accept(b.intValue()); });
+        String[] noms = new String[logos.length];
+        Node[] vignettes = new Node[logos.length];
+        for (ModeDeJeu m : ModeDeJeu.AFFICHES) {
+            int i = m.rang();
+            logos[i] = ImagesDistantes.classpath(ressourceLogo(m), 0, 0);
+            ImageView v = new ImageView(logos[i]);
+            v.setFitHeight(Jetons.rem(1.15));
+            v.setPreserveRatio(true);
+            v.setSmooth(true);
+            noms[i] = m.nom();
+            vignettes[i] = v;
+        }
+        logo.setFitHeight(Jetons.rem(1.75));
+        logo.setPreserveRatio(true);
+        logo.setSmooth(true);
+        logo.setImage(logos[ModeDeJeu.courant().rang()]);
+        segment = new Segment(noms, vignettes);
+        segment.choixProperty().addListener((o, a, b) -> { if (!ignorerSegment) surUnivers.accept(ModeDeJeu.AFFICHES.get(b.intValue())); });
         Tooltip.install(segment, new Tooltip("Choisis ton univers"));
 
         gauche.setAlignment(Pos.CENTER_LEFT);
         gauche.setSpacing(Jetons.rem(0.6));
         gauche.setPickOnBounds(false);
-        gauche.getChildren().addAll(coffre, segment);
+        gauche.getChildren().addAll(logo, segment);
         if (Constants.DEV) {
             Text dev = new Text("DEV");
             dev.setFont(Polices.noir(Jetons.rem(0.45)));
@@ -113,19 +119,27 @@ final class EnTete {
     HBox gauche() { return gauche; }
     HBox droite() { return droite; }
 
-    void setSurUnivers(IntConsumer r) { surUnivers = r; }
+    void setSurUnivers(Consumer<ModeDeJeu> r) { surUnivers = r; }
     void setSurBoutique(Runnable r) { surBoutique = r; }
     void setSurDiscord(Runnable r) { surDiscord = r; }
     void setComptes(Consumer<Account> changer, Runnable ajouter, Runnable deconnexion) {
         surChangerCompte = changer; surAjouterCompte = ajouter; surDeconnexion = deconnexion;
     }
 
+    private static String ressourceLogo(ModeDeJeu m) {
+        return "/images/univers/" + switch (m) {
+            case POKENYLE -> "logo-pokenyle-pikachu-44-2x.png";
+            case NYLERP -> "logo-nylerp-coffre-44-2x.png";
+            case MINIJEUX -> "logo-minijeux-lit-44-2x.png";
+        };
+    }
+
     /** Positionne le segment sans déclencher de bascule (au démarrage, ou après un refus). */
-    void montrerUnivers(int i) {
+    void montrerUnivers(ModeDeJeu m) {
         ignorerSegment = true;
-        segment.setChoix(i);
+        segment.setChoix(m.rang());
         ignorerSegment = false;
-        coffre.setImage(i == 0 ? logoPokenyle : coffreNylerp);
+        logo.setImage(logos[m.rang()]);
     }
 
     /** Pendant un lancement ou un téléchargement, on ne change pas d'univers sous les pieds du jeu. */

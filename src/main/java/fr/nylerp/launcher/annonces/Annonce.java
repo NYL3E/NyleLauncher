@@ -15,7 +15,7 @@ record Annonce(String id, String titre, String texte, String univers, String com
                OffsetDateTime debut, OffsetDateTime fin,
                String actionType, String actionValeur, int priorite) {
 
-    private static final Set<String> UNIVERS = Set.of("tous", "pokenyle", "nylerp");
+    private static final Set<String> UNIVERS = Set.of("tous", "pokenyle", "nylerp", "minijeux");
     private static final Set<String> COMPTES = Set.of("tous", "premium", "crack");
 
     /** En cours à cet instant : {@code debut <= maintenant < fin} ({@code fin} nulle = sans fin). */
@@ -54,7 +54,7 @@ record Annonce(String id, String titre, String texte, String univers, String com
                 JsonObject a = o.getAsJsonObject("action");
                 String t = chaine(a, "type");
                 String v = chaine(a, "valeur");
-                if ("univers".equals(t) && ("pokenyle".equals(v) || "nylerp".equals(v))) {
+                if ("univers".equals(t) && !"tous".equals(v) && v != null && UNIVERS.contains(v)) {
                     type = t;
                     valeur = v;
                 } else if ("url".equals(t) && estHttps(v)) {

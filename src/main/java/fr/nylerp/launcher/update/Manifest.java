@@ -29,9 +29,17 @@ public final class Manifest {
     public String mcVersion;
     public Loader loader;
     public List<ManifestEntry> files;
+    /** Les jeux du pack des mini-jeux (« bedwars »), pour l'écran du launcher ; absent des autres packs. */
+    public java.util.Map<String, Jeu> jeux;
 
     public static final class Loader {
         public String type;     // "fabric", "forge", "neoforge"
         public String version;
+    }
+
+    /** Un jeu annoncé par le pack : ses modes ouverts et son nombre de cartes. */
+    public static final class Jeu {
+        public List<String> modes;
+        public int cartes;
     }
 }

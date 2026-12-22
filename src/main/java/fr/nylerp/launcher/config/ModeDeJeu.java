@@ -49,7 +49,22 @@ public enum ModeDeJeu {
             // proxy : c'est lui qui authentifie.
             "83.143.117.19",
             20619,
-            "game-pokenyle");
+            "game-pokenyle"),
+
+    /**
+     * Les mini-jeux : le BedWars d'abord, d'autres ensuite. Leur serveur se rejoint aussi en vanilla ; ce pack n'est
+     * qu'un confort (images par seconde, menus), donc une troisième instance, la plus légère possible.
+     */
+    MINIJEUX("minijeux", "MINI-JEUX", "BedWars",
+            "pack-minijeux",
+            // Par le proxy, comme NyleRP : même adresse et même port, c'est le NOM demandé qui choisit le serveur
+            // (« forced-hosts » de Velocity).
+            "bw.nylerp.fr",
+            20161,
+            "game-minijeux");
+
+    /** Les univers dans l'ordre où l'interface les montre (cartes du premier choix, segment de l'en-tête). */
+    public static final java.util.List<ModeDeJeu> AFFICHES = java.util.List.of(POKENYLE, NYLERP, MINIJEUX);
 
     /** Identifiant stable écrit dans les réglages. Ne JAMAIS le changer : il est persisté. */
     public final String id;
@@ -77,6 +92,25 @@ public enum ModeDeJeu {
         this.dossier = dossier;
     }
 
+    /** Le nom de l'univers dans une phrase : « Pokényle », « NyleRP », « Mini-jeux ». */
+    public String nom() {
+        return switch (this) {
+            case POKENYLE -> "Pokényle";
+            case NYLERP -> "NyleRP";
+            case MINIJEUX -> "Mini-jeux";
+        };
+    }
+
+    /** Place de cet univers dans {@link #AFFICHES}. */
+    public int rang() { return AFFICHES.indexOf(this); }
+
+    /** L'univers qui porte cet identifiant, ou {@code null} (réglage vide, identifiant d'une version plus récente). */
+    public static ModeDeJeu parId(String id) {
+        if (id == null) return null;
+        for (ModeDeJeu m : values()) if (m.id.equalsIgnoreCase(id.trim())) return m;
+        return null;
+    }
+
     /**
      * Le mode enregistré dans les réglages — {@link #NYLERP} par défaut, et à la moindre
      * anomalie.
@@ -87,12 +121,8 @@ public enum ModeDeJeu {
      */
     public static ModeDeJeu courant() {
         try {
-            String id = Settings.get().modeDeJeu;
-            if (id != null) {
-                for (ModeDeJeu m : values()) {
-                    if (m.id.equalsIgnoreCase(id.trim())) return m;
-                }
-            }
+            ModeDeJeu m = parId(Settings.get().modeDeJeu);
+            if (m != null) return m;
         } catch (Exception ignored) {
             // réglages illisibles : le mode par défaut reste le bon choix
         }

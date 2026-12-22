@@ -13,31 +13,31 @@ import java.util.List;
 
 /**
  * L'icône de la FENÊTRE du launcher (barre des tâches de Windows, sélecteur de fenêtres de Linux) suit l'univers : la
- * tête de Pikachu en Pokényle, le coffre de NyleRP sinon.
+ * tête de Pikachu en Pokényle, le lit rouge dans les mini-jeux, le coffre de NyleRP sinon.
  *
  * <p>Ce que ce n'est PAS : l'icône de l'APPLICATION installée (Dock de macOS, raccourci et installateur Windows) vit dans
- * le paquet d'installation, qui est le MÊME pour les deux univers ; elle ne change pas avec cette classe.
+ * le paquet d'installation, qui est le MÊME pour tous les univers ; elle ne change pas avec cette classe.
  */
 public final class IconeFenetre {
 
     private static final Logger LOG = LoggerFactory.getLogger(IconeFenetre.class);
 
     static final String RESSOURCE_NYLERP = "/images/app_icon.png";
-    /** Pokényle : plusieurs tailles, chacune tirée de la source (le système choisit la plus proche : 16 et 32 pour la barre des
-     *  tâches, 48 et 64 pour Alt-Tab, 256 pour les grands écrans). */
-    static final int[] TAILLES_POKENYLE = {16, 32, 48, 64, 256};
+    /** Pokényle et mini-jeux : plusieurs tailles, chacune tirée de la source (le système choisit la plus proche : 16 et 32 pour
+     *  la barre des tâches, 48 et 64 pour Alt-Tab, 256 pour les grands écrans). */
+    static final int[] TAILLES = {16, 32, 48, 64, 256};
 
     private IconeFenetre() { }
 
-    static String ressourcePokenyle(int taille) {
-        return "/images/univers/icone-fenetre-pokenyle-" + taille + ".png";
+    static String ressource(ModeDeJeu mode, int taille) {
+        return "/images/univers/icone-fenetre-" + mode.id + "-" + taille + ".png";
     }
 
     /** Les ressources d'icône de l'univers. */
     static List<String> ressources(ModeDeJeu mode) {
-        if (mode != ModeDeJeu.POKENYLE) return List.of(RESSOURCE_NYLERP);
+        if (mode == ModeDeJeu.NYLERP) return List.of(RESSOURCE_NYLERP);
         List<String> l = new ArrayList<>();
-        for (int t : TAILLES_POKENYLE) l.add(ressourcePokenyle(t));
+        for (int t : TAILLES) l.add(ressource(mode, t));
         return l;
     }
 

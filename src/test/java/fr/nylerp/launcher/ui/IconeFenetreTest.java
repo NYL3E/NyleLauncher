@@ -39,7 +39,7 @@ class IconeFenetreTest {
     @Test
     void chaqueUniversALaSienne() {
         assertEquals(java.util.List.of(IconeFenetre.RESSOURCE_NYLERP), IconeFenetre.ressources(ModeDeJeu.NYLERP));
-        assertEquals(IconeFenetre.TAILLES_POKENYLE.length, IconeFenetre.ressources(ModeDeJeu.POKENYLE).size());
+        assertEquals(IconeFenetre.TAILLES.length, IconeFenetre.ressources(ModeDeJeu.POKENYLE).size());
         assertNotEquals(IconeFenetre.ressources(ModeDeJeu.POKENYLE), IconeFenetre.ressources(ModeDeJeu.NYLERP));
     }
 
@@ -49,8 +49,8 @@ class IconeFenetreTest {
         assertEquals(nyle.getWidth(), nyle.getHeight(), "NyleRP : icône non carrée");
         assertTrue(nyle.getWidth() >= 256, "NyleRP : icône trop petite (" + nyle.getWidth() + " px)");
         // Pokényle : chaque fichier est carré ET de la taille que son nom annonce (un 64 px qui en ferait 256 serait pris tel quel)
-        for (int t : IconeFenetre.TAILLES_POKENYLE) {
-            BufferedImage i = lire(IconeFenetre.ressourcePokenyle(t));
+        for (int t : IconeFenetre.TAILLES) {
+            BufferedImage i = lire(IconeFenetre.ressource(ModeDeJeu.POKENYLE, t));
             assertEquals(t, i.getWidth(), "Pokényle " + t + " : largeur");
             assertEquals(t, i.getHeight(), "Pokényle " + t + " : hauteur");
         }
@@ -58,7 +58,7 @@ class IconeFenetreTest {
 
     @Test
     void laTeteDePikachuNEstPasLeCoffre() throws Exception {
-        BufferedImage p = lire(IconeFenetre.ressourcePokenyle(256)), n = lire(IconeFenetre.RESSOURCE_NYLERP);
+        BufferedImage p = lire(IconeFenetre.ressource(ModeDeJeu.POKENYLE, 256)), n = lire(IconeFenetre.RESSOURCE_NYLERP);
         // la tête est dessinée sur fond transparent : les quatre angles le sont
         int c = p.getWidth() - 1;
         for (int[] xy : new int[][]{{0, 0}, {c, 0}, {0, c}, {c, c}}) {
@@ -91,8 +91,8 @@ class IconeFenetreTest {
             int avant = centre(fenetre.get().getIcons().get(0));
             assertTrue(((avant >> 16) & 255) > 150 && (avant & 255) < 60, "NyleRP : le coffre brun-orangé au centre (pas du jaune de Pikachu)");
             ModeDeJeu.definir(ModeDeJeu.POKENYLE);
-            attendre(() -> fenetre.get().getIcons().size() == IconeFenetre.TAILLES_POKENYLE.length);
-            assertEquals(IconeFenetre.TAILLES_POKENYLE.length, fenetre.get().getIcons().size(), "Pokényle : toutes les tailles posées");
+            attendre(() -> fenetre.get().getIcons().size() == IconeFenetre.TAILLES.length);
+            assertEquals(IconeFenetre.TAILLES.length, fenetre.get().getIcons().size(), "Pokényle : toutes les tailles posées");
             for (Image i : fenetre.get().getIcons()) {
                 int pok = centre(i);
                 assertTrue(((pok >> 16) & 255) > 190 && (pok & 255) < 140, "Pokényle " + (int) i.getWidth() + " : la tête de Pikachu jaune (vu " + Integer.toHexString(pok) + ")");

@@ -6,6 +6,7 @@ import fr.nylerp.launcher.config.Settings;
 import fr.nylerp.launcher.jeu.LanceurJeu;
 import fr.nylerp.launcher.ui.kit.Jetons;
 import fr.nylerp.launcher.ui.kit.Polices;
+import fr.nylerp.launcher.ui.univers.UniversMinijeux;
 import fr.nylerp.launcher.ui.univers.UniversNylerp;
 import fr.nylerp.launcher.ui.univers.UniversPokenyle;
 import fr.nylerp.launcher.univers.Services;
@@ -37,7 +38,7 @@ import java.util.function.Consumer;
 /**
  * LA COQUILLE — l'écran principal de la nouvelle interface (refonte 2026-10, lot L5).
  *
- * <p>Elle porte un {@link LanceurJeu} (le lancement, partagé par les deux univers), les deux univers
+ * <p>Elle porte un {@link LanceurJeu} (le lancement, partagé par tous les univers), les trois univers
  * (construits à la première visite, puis gardés), le choix d'univers du premier lancement, la bannière
  * de mise à jour du launcher. La boutique n'est PAS une vue du launcher : le bouton de l'en-tête ouvre la
  * boutique du site dans le navigateur.
@@ -61,12 +62,13 @@ public final class Coquille extends StackPane {
     private final HBox banniere;
     private UniversPokenyle pokenyle;
     private UniversNylerp nylerp;
+    private UniversMinijeux minijeux;
     private ModeDeJeu courant;
     private ChoixUnivers choix;
     /** Transition d'univers en cours (une seule à la fois : voir {@link #terminerBascule()}). */
     private Animation bascule;
     private boolean enFond;
-    /** Groupe discret du bas à droite, commun aux deux univers : son, pause, réglages. */
+    /** Groupe discret du bas à droite, commun à tous les univers : son, pause, réglages. */
     private final BoutonRond boutonSon = new BoutonRond(BoutonRond.SON);
     private final BoutonRond boutonPause = new BoutonRond(BoutonRond.PAUSE);
     private final BoutonRond boutonReglages = new BoutonRond(BoutonRond.ROUE);
@@ -89,7 +91,7 @@ public final class Coquille extends StackPane {
         setClip(new Rectangle(l, h));
 
         entete = new EnTete(compte);
-        entete.setSurUnivers(i -> changerUnivers(i == 0 ? ModeDeJeu.POKENYLE : ModeDeJeu.NYLERP));
+        entete.setSurUnivers(this::changerUnivers);
         entete.setSurBoutique(this::ouvrirBoutique);
         entete.setSurDiscord(() -> Liens.ouvrir(Services.etatPokenyle.discordUrl()));
         entete.setComptes(surChangerCompte, surAjouterCompte, surDeconnexion);
@@ -105,6 +107,7 @@ public final class Coquille extends StackPane {
         boutonPause.setOnAction(e -> {
             if (courant == ModeDeJeu.NYLERP && nylerp != null) nylerp.basculerVideo();
             else if (courant == ModeDeJeu.POKENYLE && pokenyle != null) pokenyle.basculerAnimation();
+            else if (courant == ModeDeJeu.MINIJEUX && minijeux != null) minijeux.basculerAnimation();
             majOutils();
         });
         Tooltip.install(boutonPause, new Tooltip("Mettre en pause / relancer le fond animé"));
@@ -120,8 +123,7 @@ public final class Coquille extends StackPane {
         getChildren().addAll(scene, outils, banniere);
 
         // Le mode suit le dernier univers choisi AVANT la vérification du pack (qui lit le mode).
-        String vu = Settings.get().universVu;
-        ModeDeJeu retenu = "pokenyle".equals(vu) ? ModeDeJeu.POKENYLE : "nylerp".equals(vu) ? ModeDeJeu.NYLERP : null;
+        ModeDeJeu retenu = ModeDeJeu.parId(Settings.get().universVu);
         if (retenu != null) ModeDeJeu.definir(retenu);
         lanceur.demarrerVerifications();
 
@@ -207,15 +209,12 @@ public final class Coquille extends StackPane {
     /** Zone des univers (pour les essais de non-régression : jamais vide après un changement d'univers ou de compte). */
     StackPane sceneUnivers() { return scene; }
 
-    /** Une cible venue d'une annonce : « pokenyle », « nylerp », « boutique ». */
+    /** Une cible venue d'une annonce : « boutique », ou l'identifiant d'un univers (« pokenyle », « nylerp », « minijeux »). */
     public void naviguer(String cible) {
         if (cible == null) return;
-        switch (cible.trim().toLowerCase(java.util.Locale.ROOT)) {
-            case "pokenyle" -> changerUnivers(ModeDeJeu.POKENYLE);
-            case "nylerp" -> changerUnivers(ModeDeJeu.NYLERP);
-            case "boutique" -> ouvrirBoutique();
-            default -> { }
-        }
+        ModeDeJeu m = ModeDeJeu.parId(cible);
+        if (m != null) changerUnivers(m);
+        else if ("boutique".equalsIgnoreCase(cible.trim())) ouvrirBoutique();
     }
 
     /** Fenêtre rangée dans la barre système : rien ne joue ni ne s'anime. */
@@ -223,6 +222,7 @@ public final class Coquille extends StackPane {
         enFond = true;
         if (pokenyle != null) pokenyle.cacher();
         if (nylerp != null) nylerp.suspendre();
+        if (minijeux != null) minijeux.cacher();
     }
 
     /** Fenêtre de retour : seul l'univers affiché reprend. */
@@ -231,11 +231,13 @@ public final class Coquille extends StackPane {
         if (choix != null) return;
         if (courant == ModeDeJeu.POKENYLE && pokenyle != null) pokenyle.afficher();
         if (courant == ModeDeJeu.NYLERP && nylerp != null) nylerp.reprendre();
+        if (courant == ModeDeJeu.MINIJEUX && minijeux != null) minijeux.afficher();
     }
 
-    /** Une autre page (paramètres) passe devant : le ciel s'arrête, la musique de NyleRP continue (comme avant). */
+    /** Une autre page (paramètres) passe devant : les fonds animés s'arrêtent, la musique de NyleRP continue (comme avant). */
     public void enArrierePlan() {
         if (pokenyle != null) pokenyle.cacher();
+        if (minijeux != null) minijeux.cacher();
     }
 
     /** Cette coquille est remplacée (autre compte) : on rend vidéos et animations. */
@@ -265,9 +267,9 @@ public final class Coquille extends StackPane {
     }
 
     private void changerUnivers(ModeDeJeu m) {
-        if (m == courant) { entete.montrerUnivers(m == ModeDeJeu.POKENYLE ? 0 : 1); return; }
+        if (m == courant) { entete.montrerUnivers(m); return; }
         if (lanceur.occupeProperty().get()) {           // jamais sous les pieds d'un lancement
-            entete.montrerUnivers(courant == ModeDeJeu.POKENYLE ? 0 : 1);
+            if (courant != null) entete.montrerUnivers(courant);
             return;
         }
         if (choix != null) { getChildren().remove(choix); choix = null; entete.masquerSegment(false); }
@@ -287,17 +289,19 @@ public final class Coquille extends StackPane {
     private void montrer(ModeDeJeu m, boolean anime) {
         courant = m;
         majOutils();
-        entete.montrerUnivers(m == ModeDeJeu.POKENYLE ? 0 : 1);
+        entete.montrerUnivers(m);
         // Une transition encore en cours est terminée d'abord. Son nettoyage différé retirait sinon le nœud que cette
         // bascule vient d'afficher (deux changements en moins de 420 ms), puis la seconde retirait le reste : zone vide.
         terminerBascule();
         Node nouveau = universPour(m);
-        if (m == ModeDeJeu.POKENYLE) {
-            if (nylerp != null) nylerp.suspendre();
-            if (nouveau == pokenyle && !enFond) securise(pokenyle::afficher, "affichage de Pokényle");
-        } else {
-            if (pokenyle != null) pokenyle.cacher();
-            if (nouveau == nylerp) securise(enFond ? nylerp::suspendre : nylerp::reprendre, "reprise de NyleRP");
+        // les autres univers se taisent, celui-ci s'anime
+        if (m != ModeDeJeu.POKENYLE && pokenyle != null) pokenyle.cacher();
+        if (m != ModeDeJeu.NYLERP && nylerp != null) nylerp.suspendre();
+        if (m != ModeDeJeu.MINIJEUX && minijeux != null) minijeux.cacher();
+        switch (m) {
+            case POKENYLE -> { if (nouveau == pokenyle && !enFond) securise(pokenyle::afficher, "affichage de Pokényle"); }
+            case NYLERP -> { if (nouveau == nylerp) securise(enFond ? nylerp::suspendre : nylerp::reprendre, "reprise de NyleRP"); }
+            case MINIJEUX -> { if (nouveau == minijeux && !enFond) securise(minijeux::afficher, "affichage des mini-jeux"); }
         }
         ObservableList<Node> enfants = scene.getChildren();
         Node avant = enfants.isEmpty() ? null : enfants.get(enfants.size() - 1);
@@ -345,23 +349,26 @@ public final class Coquille extends StackPane {
     private Node universPour(ModeDeJeu m) {
         try {
             if (echecConstructionSimule != null && echecConstructionSimule.test(m)) throw new IllegalStateException("échec simulé (essai)");
-            if (m == ModeDeJeu.POKENYLE) {
-                if (pokenyle == null) pokenyle = new UniversPokenyle(echelle, compte, lanceur);
-                return pokenyle;
-            }
-            if (nylerp == null) nylerp = new UniversNylerp(echelle, compte, lanceur);
-            return nylerp;
+            return switch (m) {
+                case POKENYLE -> pokenyle != null ? pokenyle : (pokenyle = new UniversPokenyle(echelle, compte, lanceur));
+                case NYLERP -> nylerp != null ? nylerp : (nylerp = new UniversNylerp(echelle, compte, lanceur));
+                case MINIJEUX -> minijeux != null ? minijeux : (minijeux = new UniversMinijeux(echelle, compte, lanceur));
+            };
         } catch (Throwable e) {
             LOG.error("Univers {} : construction impossible, vue de repli affichée", m, e);
-            if (m == ModeDeJeu.POKENYLE) pokenyle = null; else nylerp = null;
+            switch (m) {
+                case POKENYLE -> pokenyle = null;
+                case NYLERP -> nylerp = null;
+                case MINIJEUX -> minijeux = null;
+            }
             return vueRepli(m);
         }
     }
 
-    /** Ciel fixe du site (ou nuit de NyleRP), un message court et « Réessayer » (reconstruit l'univers). */
+    /** Le ciel de l'univers (jour de Pokényle, nuit de NyleRP, couchant des mini-jeux), un message court et « Réessayer ». */
     private Node vueRepli(ModeDeJeu m) {
         boolean poke = m == ModeDeJeu.POKENYLE;
-        Text titre = new Text((poke ? "Pokényle" : "NyleRP") + " ne s'est pas affiché");
+        Text titre = new Text(m == ModeDeJeu.MINIJEUX ? "Les mini-jeux ne se sont pas affichés" : m.nom() + " ne s'est pas affiché");
         titre.setFont(Polices.titre(Jetons.rem(1.1)));
         titre.setFill(poke ? Jetons.ENCRE : Color.WHITE);
         Text detail = new Text("Un petit souci d'affichage. Réessaie : tes données ne sont pas touchées.");
@@ -373,9 +380,11 @@ public final class Coquille extends StackPane {
         VBox v = new VBox(Jetons.rem(0.6), titre, detail, reessayer);
         v.setAlignment(Pos.CENTER);
         StackPane repli = new StackPane(v);
-        repli.setStyle(poke
-                ? "-fx-background-color: linear-gradient(to bottom, #4f9fe0 0%, #8cc8f2 55%, #cfe9fb 75%, #8fc56a 76%, #5fa043 100%);"
-                : "-fx-background-color: linear-gradient(to bottom, #1b1740, #3a2a62);");
+        repli.setStyle("-fx-background-color: " + switch (m) {
+            case POKENYLE -> "linear-gradient(to bottom, #4f9fe0 0%, #8cc8f2 55%, #cfe9fb 75%, #8fc56a 76%, #5fa043 100%);";
+            case NYLERP -> "linear-gradient(to bottom, #1b1740, #3a2a62);";
+            case MINIJEUX -> UniversMinijeux.CIEL + ";";
+        });
         return repli;
     }
 
@@ -392,6 +401,7 @@ public final class Coquille extends StackPane {
         boutonSon.setIcone(UniversNylerp.sonCoupe() ? BoutonRond.SON_COUPE : BoutonRond.SON);
         boolean enPause = courant == ModeDeJeu.NYLERP
                 ? (nylerp != null ? nylerp.videoCoupee() : Settings.get().launcherVideoDisabled)
+                : courant == ModeDeJeu.MINIJEUX ? UniversMinijeux.animationEnPause()
                 : UniversPokenyle.animationEnPause();
         boutonPause.setIcone(enPause ? BoutonRond.LECTURE : BoutonRond.PAUSE);
     }

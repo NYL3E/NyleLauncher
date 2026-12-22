@@ -20,7 +20,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * L'état de Pokényle piloté depuis le Studio ({@code /api/launcher/config}) : date d'ouverture,
  * ouverture générale, comptes crack, Discord, testeurs, activité Discord ({@code discordAppId},
- * {@code discordEnFond}, {@code discordStatut}, {@code discordPour}, {@code discordImage}).
+ * {@code discordEnFond}, {@code discordStatut}, {@code discordPour}, {@code discordImage}). Il porte aussi
+ * l'ouverture des mini-jeux ({@code minijeuxOuvert}, {@code minijeuxOuvertureLibelle}).
  *
  * <p>Toute clé absente ou au mauvais type prend la valeur par défaut du contrat, une à une : une
  * faute de frappe au Studio sur une clé ne fait jamais tomber les autres. Hors ligne, on lit la
@@ -31,7 +32,9 @@ public final class ConfigDistante implements SourceEtatPokenyle {
     private static final Logger LOG = LoggerFactory.getLogger(ConfigDistante.class);
     static final ZoneId PARIS = ZoneId.of("Europe/Paris");
 
-    static final String LIBELLE_DEFAUT = "mi-décembre";
+    /** Repli tant que le site n'a jamais répondu : la date publique (samedi 9 janvier 2027, sans heure). */
+    static final String LIBELLE_DEFAUT = "le 9 janvier";
+    static final String LIBELLE_MINIJEUX_DEFAUT = "bientôt";
     static final String MESSAGE_CRACK_DEFAUT =
             "Pokényle demande pour l'instant un compte Minecraft acheté. Les comptes crack arrivent à l'ouverture.";
     static final String DISCORD_DEFAUT = "https://discord.gg/nyle";
@@ -47,9 +50,9 @@ public final class ConfigDistante implements SourceEtatPokenyle {
     record Etat(ZonedDateTime ouverture, String libelle, boolean ouvert, boolean crack, String messageCrack,
                 boolean discordActif, String discordUrl, Set<String> testeurs,
                 String discordAppId, boolean discordEnFond, String discordStatut, boolean discordPourTous,
-                String discordImage) {
+                String discordImage, boolean minijeuxOuverts, String libelleMinijeux) {
         static final Etat DEFAUT = new Etat(null, LIBELLE_DEFAUT, false, false, MESSAGE_CRACK_DEFAUT,
-                false, DISCORD_DEFAUT, null, "", false, "", false, "");
+                false, DISCORD_DEFAUT, null, "", false, "", false, "", false, LIBELLE_MINIJEUX_DEFAUT);
     }
 
     private final PointAcces point;
@@ -106,6 +109,8 @@ public final class ConfigDistante implements SourceEtatPokenyle {
     @Override public String discordStatut() { return etat.discordStatut(); }
     @Override public boolean discordPourTous() { return etat.discordPourTous(); }
     @Override public String discordImage() { return etat.discordImage(); }
+    @Override public boolean minijeuxOuverts() { return etat.minijeuxOuverts(); }
+    @Override public String libelleOuvertureMinijeux() { return etat.libelleMinijeux(); }
 
     // ── Lecture tolérante ────────────────────────────────────────────────────
 
@@ -125,7 +130,9 @@ public final class ConfigDistante implements SourceEtatPokenyle {
                 bool(c.get("discordEnFond"), false),
                 "details".equals(texte(c.get("discordStatut"), 20, "")) ? "details" : "",
                 "tous".equals(texte(c.get("discordPour"), 20, "")),
-                image(c.get("discordImage")));
+                image(c.get("discordImage")),
+                bool(c.get("minijeuxOuvert"), false),
+                texte(c.get("minijeuxOuvertureLibelle"), 40, LIBELLE_MINIJEUX_DEFAUT));
     }
 
     private static ZonedDateTime date(JsonElement e) {

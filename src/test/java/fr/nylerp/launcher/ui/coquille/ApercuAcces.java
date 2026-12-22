@@ -49,7 +49,7 @@ public final class ApercuAcces extends Application {
     record Etat(boolean ouvert, Set<String> testeurs) implements SourceEtatPokenyle {
         public boolean ouvertPour(String p) { return ouvert || (p != null && testeurs.contains(p.toLowerCase())); }
         public Optional<ZonedDateTime> ouverture() { return Optional.of(ZonedDateTime.now().plusDays(58).plusHours(6)); }
-        public String libelleOuverture() { return "mi-décembre"; }
+        public String libelleOuverture() { return "le 9 janvier"; }
         public boolean crackAutorise() { return true; }
         public String messageCrack() { return ""; }
         public boolean discordActif() { return true; }

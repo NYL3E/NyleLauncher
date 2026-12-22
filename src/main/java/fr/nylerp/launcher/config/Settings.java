@@ -39,7 +39,7 @@ public final class Settings {
      */
     public boolean ramAuto = true;
     /**
-     * Le MODE DE JEU choisi — {@code "nylerp"} (défaut) ou {@code "pokenyle"}.
+     * Le MODE DE JEU choisi — {@code "nylerp"} (défaut), {@code "pokenyle"} ou {@code "minijeux"}.
      *
      * <p>Stocké en texte plutôt qu'en énumération, et lu avec tolérance : un fichier de réglages
      * écrit par une version future ne doit pas empêcher une version antérieure de démarrer. Un
@@ -119,7 +119,7 @@ public final class Settings {
     public boolean animationsReduites       = false;
     /** L'écran « Nouveau launcher » a été vu (démarrage auto et annonces expliqués). */
     public boolean accueilVu                = false;
-    /** Dernier univers ouvert dans la nouvelle interface ("pokenyle" ou "nylerp"), vide = jamais. */
+    /** Dernier univers ouvert dans la nouvelle interface ("pokenyle", "nylerp" ou "minijeux"), vide = jamais. */
     public String universVu                 = "";
     /** Activité Discord « NyleLauncher » (owner 19/11/2026 : ses amis voient qu'il joue). Allumée par défaut ;
      *  clé absente d'un ancien fichier = défaut (Gson passe par le constructeur sans argument). */
@@ -138,6 +138,8 @@ public final class Settings {
     public static final int AUTO_XMX_16G_MB = 6144;
     public static final int AUTO_XMX_12G_MB = 5120;
     public static final int AUTO_XMX_DEFAULT_MB = DEFAULT_RAM_MB;
+    /** Mini-jeux : peu de mods et de petites cartes, un tas plus grand ne servirait qu'à rallonger les nettoyages. */
+    public static final int AUTO_XMX_MINIJEUX_MB = 3072;
 
     /** Le -Xmx « Auto » pour une RAM physique donnée ({@code physMb <= 0} = détection ratée →
      *  4 Go). Le plafond physique (RAM − 2 Go, plancher 2 Go) est appliqué ensuite, au lancement,
@@ -148,9 +150,15 @@ public final class Settings {
         return AUTO_XMX_DEFAULT_MB;
     }
 
-    /** La mémoire demandée, avant le plafond physique : la valeur Auto, ou celle du curseur. */
-    public int requestedRamMb(long physMb) {
-        return ramAuto ? autoRamMb(physMb) : ramMb;
+    /** La valeur « Auto » de cet univers. */
+    public static int autoRamMb(long physMb, ModeDeJeu mode) {
+        int mb = autoRamMb(physMb);
+        return mode == ModeDeJeu.MINIJEUX ? Math.min(mb, AUTO_XMX_MINIJEUX_MB) : mb;
+    }
+
+    /** La mémoire demandée, avant le plafond physique : la valeur Auto de l'univers, ou celle du curseur. */
+    public int requestedRamMb(long physMb, ModeDeJeu mode) {
+        return ramAuto ? autoRamMb(physMb, mode) : ramMb;
     }
 
     /**

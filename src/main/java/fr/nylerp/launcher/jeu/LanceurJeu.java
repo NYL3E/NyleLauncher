@@ -70,6 +70,7 @@ public final class LanceurJeu {
     private final ObjectProperty<SelfUpdater.Info> miseAJour = new SimpleObjectProperty<>();
     /** Appelé sur le fil JavaFX quand le jeu s'arrête anormalement (posé par la coquille). */
     private volatile java.util.function.Consumer<FinDuJeu> surFinAnormale;
+    private Runnable surVerification = () -> { };
 
     public LanceurJeu() {
         playIcon.setContent("M 3 1 L 3 15 L 15 8 Z");
@@ -98,6 +99,7 @@ public final class LanceurJeu {
             boolean pending = ModpackUpdater.hasUpdate();
             Platform.runLater(() -> {
                 modpackUpdatePending = pending;
+                surVerification.run();
                 refreshPlayButton();
             });
         });
@@ -128,6 +130,8 @@ public final class LanceurJeu {
     public ReadOnlyBooleanProperty occupeProperty() { return occupe; }
     /** Ce que fait l'interface quand le jeu s'arrête anormalement (message, launcher au premier plan). */
     public void surFinAnormale(java.util.function.Consumer<FinDuJeu> action) { surFinAnormale = action; }
+    /** Après chaque vérification du pack, sur le fil d'affichage. */
+    public void surVerification(Runnable action) { surVerification = action; }
     public ReadOnlyBooleanProperty desactiveProperty() { return play.disableProperty(); }
     public ReadOnlyObjectProperty<SelfUpdater.Info> miseAJourProperty() { return miseAJour; }
     /**
@@ -314,6 +318,7 @@ public final class LanceurJeu {
             boolean pending = ModpackUpdater.hasUpdate();
             Platform.runLater(() -> {
                 modpackUpdatePending = pending;
+                surVerification.run();
                 if (status != null) {
                     status.setText(pending ? "Mise à jour du pack disponible" : "Prêt à jouer");
                 }
@@ -474,10 +479,14 @@ public final class LanceurJeu {
                 // still carries a deprecated direct-backend entry, letting the
                 // sync below restore the proxy-only list.
                 ServerListSanitizer.sweep();
-                // Migrations one-shot de keybinds (ex: zoom monocle C&B → non assignée).
-                fr.nylerp.launcher.update.KeybindDefaults.applyOnce();
-                // Migration one-shot : retire l'ancien NYLERP-PACK.zip (désormais embarqué en mod).
-                fr.nylerp.launcher.util.LightTextures.cleanupLegacyPack();
+                // Réparations des anciennes installations de NyleRP. Leurs marqueurs sont communs à tous les univers :
+                // un lancement des mini-jeux ne doit pas les poser à la place de NyleRP.
+                if (fr.nylerp.launcher.config.ModeDeJeu.courant() != fr.nylerp.launcher.config.ModeDeJeu.MINIJEUX) {
+                    // Migrations one-shot de keybinds (ex: zoom monocle C&B → non assignée).
+                    fr.nylerp.launcher.update.KeybindDefaults.applyOnce();
+                    // Migration one-shot : retire l'ancien NYLERP-PACK.zip (désormais embarqué en mod).
+                    fr.nylerp.launcher.util.LightTextures.cleanupLegacyPack();
+                }
 
                 // Session Microsoft rafraîchie EN MÊME TEMPS que la synchronisation (06/11/2026) : les deux attendaient le
                 // réseau l'une après l'autre (synchronisation puis 1,3 à 2,0 s de rafraîchissement, launcher.log). Le
@@ -590,7 +599,8 @@ public final class LanceurJeu {
                 }
                 // Mémoire « Auto » (selon la RAM du PC) ou valeur du curseur ; le plafond physique
                 // est appliqué par MinecraftLauncher.
-                int ramMb = Settings.get().requestedRamMb(fr.nylerp.launcher.util.SystemRam.totalMb());
+                int ramMb = Settings.get().requestedRamMb(fr.nylerp.launcher.util.SystemRam.totalMb(),
+                        fr.nylerp.launcher.config.ModeDeJeu.courant());
                 // Read Fabric version from the cached manifest so the launcher
                 // always installs the loader specified by the modpack publisher,
                 // not a hardcoded one that drifts out of sync.

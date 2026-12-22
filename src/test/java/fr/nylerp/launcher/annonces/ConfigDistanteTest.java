@@ -52,7 +52,7 @@ class ConfigDistanteTest {
         assertTrue(c.ouvertPour("Khuunaa"), "repli : khuunaa fait partie de la liste intégrée");
         assertFalse(c.ouvertPour("Khuunaa_"), "repli : un pseudo voisin n'y est pas");
         assertTrue(c.ouverture().isEmpty());
-        assertEquals("mi-décembre", c.libelleOuverture());
+        assertEquals("le 9 janvier", c.libelleOuverture());
         assertFalse(c.crackAutorise());
         assertFalse(c.discordActif());
         assertEquals("https://discord.gg/nyle", c.discordUrl());
@@ -92,7 +92,7 @@ class ConfigDistanteTest {
         assertFalse(c.ouvertPour("x"), "booléen au mauvais type → défaut false");
         assertTrue(c.crackAutorise(), "les clés valides passent quand même");
         assertEquals("https://discord.gg/nyle", c.discordUrl(), "lien non Discord refusé");
-        assertEquals("mi-décembre", c.libelleOuverture());
+        assertEquals("le 9 janvier", c.libelleOuverture());
         assertTrue(c.ouvertPour("nyl3e"), "liste invalide → repli intégré");
     }
 

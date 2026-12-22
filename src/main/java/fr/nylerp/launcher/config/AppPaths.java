@@ -54,8 +54,9 @@ public final class AppPaths {
      * et lancerait le jeu avec des mods incomplets. NyleRP conserve le nom historique pour que
      * rien ne bouge chez les joueurs déjà installés.
      */
-    public static Path manifestCache(){
-        ModeDeJeu m = ModeDeJeu.courant();
+    public static Path manifestCache(){ return manifestCache(ModeDeJeu.courant()); }
+
+    public static Path manifestCache(ModeDeJeu m){
         return launcherState().resolve(m == ModeDeJeu.NYLERP ? "manifest.json"
                                                              : "manifest-" + m.id + ".json");
     }

@@ -71,18 +71,15 @@ public final class ServerListSanitizer {
         //    retombe sur un menu multijoueur VIDE et n'a aucun moyen de réessayer sans taper
         //    une adresse IP à la main. L'entrée dans la liste est le filet de sécurité.
         ModeDeJeu mode = ModeDeJeu.courant();
+        // Les mini-jeux ont leur propre dossier : leur adresse est posée une fois, puis la liste appartient au joueur.
+        // Le reste (anciennes adresses, marqueur de remise à zéro, commun à tous les univers) ne regarde que NyleRP.
+        if (mode == ModeDeJeu.MINIJEUX) {
+            if (!Files.exists(serversDat)) ecrireServeurUnique(serversDat, mode.titre, true);
+            return;
+        }
         boolean enDirect = fr.nylerp.launcher.config.Channel.isDev() || mode == ModeDeJeu.POKENYLE;
         if (enDirect) {
-            String nom = fr.nylerp.launcher.config.Channel.isDev() ? "NYLE RP DEV" : mode.titre;
-            try {
-                Files.createDirectories(serversDat.getParent());
-                Files.write(serversDat, serveurUnique(nom));
-                LOG.info("servers.dat écrit → « {} » ({}:{})", nom,
-                        fr.nylerp.launcher.config.Constants.serverHost(),
-                        fr.nylerp.launcher.config.Constants.serverPort());
-            } catch (Exception ex) {
-                LOG.warn("écriture de servers.dat échouée : {}", ex.toString());
-            }
+            ecrireServeurUnique(serversDat, fr.nylerp.launcher.config.Channel.isDev() ? "NYLE RP DEV" : mode.titre, false);
             return;
         }
 
@@ -122,6 +119,19 @@ public final class ServerListSanitizer {
         }
     }
 
+    /** @param accepterTextures le pack de ressources du serveur se charge sans question (le serveur l'exige de toute façon) */
+    private static void ecrireServeurUnique(Path serversDat, String nom, boolean accepterTextures) {
+        try {
+            Files.createDirectories(serversDat.getParent());
+            Files.write(serversDat, serveurUnique(nom, accepterTextures));
+            LOG.info("servers.dat écrit → « {} » ({}:{})", nom,
+                    fr.nylerp.launcher.config.Constants.serverHost(),
+                    fr.nylerp.launcher.config.Constants.serverPort());
+        } catch (Exception ex) {
+            LOG.warn("écriture de servers.dat échouée : {}", ex.toString());
+        }
+    }
+
     /** Returns the first deprecated marker found in the raw bytes, or null if
      *  the file is clean. Uses an ASCII byte-substring scan — no NBT parsing. */
     private static String findDeprecatedMarker(byte[] haystack) {
@@ -155,7 +165,7 @@ public final class ServerListSanitizer {
      *
      * @param nom le libellé affiché dans le menu multijoueur
      */
-    private static byte[] serveurUnique(String nom) throws java.io.IOException {
+    private static byte[] serveurUnique(String nom, boolean accepterTextures) throws java.io.IOException {
         String ip = fr.nylerp.launcher.config.Constants.serverHost() + ":"
                 + fr.nylerp.launcher.config.Constants.serverPort();
         java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
@@ -166,6 +176,7 @@ public final class ServerListSanitizer {
             o.writeInt(1);                              // 1 serveur
             o.writeByte(8); o.writeUTF("name"); o.writeUTF(nom);
             o.writeByte(8); o.writeUTF("ip");   o.writeUTF(ip);
+            if (accepterTextures) { o.writeByte(1); o.writeUTF("acceptTextures"); o.writeByte(1); }
             o.writeByte(0);                             // TAG_End de l'élément
             o.writeByte(0);                             // TAG_End de la racine
         }

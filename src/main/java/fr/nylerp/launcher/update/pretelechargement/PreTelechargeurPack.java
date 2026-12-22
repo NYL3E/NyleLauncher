@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 /**
- * Le pré-téléchargement des packs « pokenyle » et « nylerp » dans la {@link Reserve}, pour que le
+ * Le pré-téléchargement des packs (« pokenyle », « nylerp », « minijeux ») dans la {@link Reserve}, pour que le
  * prochain « Jouer » n'ait plus rien à télécharger : la synchronisation normale y prend les
  * fichiers au lieu de les retélécharger.
  *
@@ -47,7 +47,10 @@ public final class PreTelechargeurPack implements PreTelechargeur {
 
     private static final Logger LOG = LoggerFactory.getLogger(PreTelechargeurPack.class);
 
-    static final List<String> UNIVERS = List.of("pokenyle", "nylerp");
+    /** Les univers suivis. Les mini-jeux n'y entrent qu'une fois joués sur ce PC : personne d'autre ne demande leur pack. */
+    static List<String> univers() {
+        return new PlanPack("minijeux").dejaJoue() ? List.of("pokenyle", "nylerp", "minijeux") : List.of("pokenyle", "nylerp");
+    }
     static final int FLUX = 4;
     /** Plafond du premier plan pendant qu'une partie tourne (octets/s). */
     static long plafondJeuEnCours = 1024 * 1024;
@@ -210,7 +213,7 @@ public final class PreTelechargeurPack implements PreTelechargeur {
     /** Empreintes utiles à tous les univers, ou null si l'un d'eux n'a pas encore été évalué. */
     Set<String> utilesDeTous() {
         java.util.HashSet<String> tout = new java.util.HashSet<>();
-        for (String u : UNIVERS) {
+        for (String u : univers()) {
             Set<String> s = etatDe(u).utiles;
             if (s == null) return null;
             tout.addAll(s);

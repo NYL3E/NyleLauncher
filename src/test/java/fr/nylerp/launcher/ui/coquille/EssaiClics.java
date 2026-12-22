@@ -52,7 +52,7 @@ public final class EssaiClics {
     private record EtatFerme() implements SourceEtatPokenyle {
         public boolean ouvertPour(String p) { return false; }
         public java.util.Optional<java.time.ZonedDateTime> ouverture() { return java.util.Optional.empty(); }
-        public String libelleOuverture() { return "mi-décembre"; }
+        public String libelleOuverture() { return "le 9 janvier"; }
         public boolean crackAutorise() { return false; }
         public String messageCrack() { return ""; }
         public boolean discordActif() { return false; }

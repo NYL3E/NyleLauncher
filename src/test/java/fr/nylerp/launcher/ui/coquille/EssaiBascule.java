@@ -57,7 +57,7 @@ public final class EssaiBascule {
     private record Etat(boolean ouvert) implements SourceEtatPokenyle {
         public boolean ouvertPour(String p) { return ouvert; }
         public java.util.Optional<java.time.ZonedDateTime> ouverture() { return java.util.Optional.empty(); }
-        public String libelleOuverture() { return "mi-décembre"; }
+        public String libelleOuverture() { return "le 9 janvier"; }
         public boolean crackAutorise() { return false; }
         public String messageCrack() { return "Pokényle demande pour l'instant un compte Minecraft acheté."; }
         public boolean discordActif() { return false; }

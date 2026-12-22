@@ -44,9 +44,10 @@ public final class OptionalMods {
      *                   pokényle). */
     public record Entry(String fileName, String url, String sha512, BooleanSupplier enabled,
                         Predicate<ModeDeJeu> modes) {
-        /** Entrée active dans tous les modes (le cas historique). */
+        /** Entrée de NyleRP et de Pokényle (le cas historique). Jamais dans les mini-jeux : un pack fait pour
+         *  la vitesse, et des parties en équipe où tout le monde joue avec le même jeu. */
         public Entry(String fileName, String url, String sha512, BooleanSupplier enabled) {
-            this(fileName, url, sha512, enabled, m -> true);
+            this(fileName, url, sha512, enabled, m -> m != ModeDeJeu.MINIJEUX);
         }
 
         /** L'entrée agit-elle dans ce mode ? */

@@ -78,9 +78,9 @@ class SettingsRamAutoTest {
         Settings s = new Settings();
         assertTrue(s.ramAuto, "défaut : Auto");
         s.ramMb = 8192;
-        assertEquals(6144, s.requestedRamMb(16384));
+        assertEquals(6144, s.requestedRamMb(16384, ModeDeJeu.NYLERP));
         s.ramAuto = false;
-        assertEquals(8192, s.requestedRamMb(16384));
+        assertEquals(8192, s.requestedRamMb(16384, ModeDeJeu.NYLERP));
     }
 
     // ── Réglages existants (Gson) ───────────────────────────────────────────────────────────
@@ -107,8 +107,8 @@ class SettingsRamAutoTest {
     void ancienFichierAvecChoixDuJoueur_gardeSonChoix() {
         Settings s = Settings.parse("{\"ramMb\":8192}");
         assertFalse(s.ramAuto, "8 Go choisis au curseur : on ne les reprend pas");
-        assertEquals(8192, s.requestedRamMb(16384));
-        assertEquals(2048, Settings.parse("{\"ramMb\":2048}").requestedRamMb(8192));
+        assertEquals(8192, s.requestedRamMb(16384, ModeDeJeu.NYLERP));
+        assertEquals(2048, Settings.parse("{\"ramMb\":2048}").requestedRamMb(8192, ModeDeJeu.NYLERP));
     }
 
     @Test

@@ -24,7 +24,7 @@ class AccesPokenyleTest {
                 return ouvert || (pseudo != null && testeurs.contains(pseudo.toLowerCase()));
             }
             @Override public Optional<ZonedDateTime> ouverture() { return Optional.empty(); }
-            @Override public String libelleOuverture() { return "mi-décembre"; }
+            @Override public String libelleOuverture() { return "le 9 janvier"; }
             @Override public boolean crackAutorise() { return false; }
             @Override public String messageCrack() { return ""; }
             @Override public boolean discordActif() { return false; }
