@@ -82,20 +82,32 @@ public final class ModpackUpdater {
     public static boolean hasUpdate() {
         lastCheckFailed = false;
         try {
-            String remoteJson = Downloader.toStringPatient(manifestUrl(), 45, 3);
-            Manifest remote = GSON.fromJson(remoteJson, Manifest.class);
-            if (remote == null || remote.version == null) { lastCheckFailed = true; return false; }
+            Manifest remote = Manifest.lire(Downloader.toStringPatient(manifestUrl(), 45, 3));
+            Manifest local = enPlace();
+            String defaut = Manifest.defaut(remote, local);
+            if (defaut != null) {
+                LOG.warn("Manifeste publié refusé ({})", defaut);
+                lastCheckFailed = true;
+                return false;
+            }
             if (remote.jeux != null) jeux = remote.jeux;
-
-            Path cache = AppPaths.manifestCache();
-            if (!Files.exists(cache)) return true;
-            Manifest local = GSON.fromJson(fr.nylerp.launcher.util.LectureTexte.lire(cache), Manifest.class);
-            if (local == null || local.version == null) return true;
-            return !remote.version.equals(local.version);
+            return local == null || !remote.version.equals(local.version);
         } catch (Exception e) {
             LOG.warn("Modpack update check failed: {}", e.toString());
             lastCheckFailed = true;
             return false;
+        }
+    }
+
+    /** La liste installée, celle qu'une publication ratée ne remplace pas ; {@code null} si aucune n'est utilisable. */
+    private static Manifest enPlace() {
+        try {
+            Path cache = AppPaths.manifestCache();
+            Manifest m = Files.exists(cache) ? Manifest.lire(fr.nylerp.launcher.util.LectureTexte.lire(cache)) : null;
+            return Manifest.defaut(m, null) == null ? m : null;
+        } catch (IOException e) {
+            LOG.warn("Manifeste gardé illisible : {}", e.toString());
+            return null;
         }
     }
 
@@ -184,9 +196,15 @@ public final class ModpackUpdater {
             json = fr.nylerp.launcher.util.LectureTexte.lire(cache);
             fromCache = true;
         }
-        Manifest remote = GSON.fromJson(json, Manifest.class);
-        if (remote == null || remote.files == null) {
-            throw new IOException("Manifest invalide ou vide");
+        Manifest enPlace = enPlace();
+        Manifest remote = Manifest.lire(json);
+        String defaut = Manifest.defaut(remote, enPlace);
+        if (defaut != null) {
+            LOG.warn("Manifeste refusé ({}), installation gardée : {}", defaut, enPlace != null);
+            if (enPlace == null) throw new IOException("Mise à jour incomplète côté serveur (" + defaut + "). Réessaie dans quelques minutes.");
+            status("Mise à jour incomplète côté serveur : ton installation est gardée…");
+            remote = enPlace;
+            fromCache = true;
         }
 
         // Cache it locally so we know what was installed (skip si on VIENT de le lire du cache).

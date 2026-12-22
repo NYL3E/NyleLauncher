@@ -93,11 +93,10 @@ final class PlanPack {
     }
 
     Resultat evaluer() throws IOException {
-        Manifest distant = GSON.fromJson(Downloader.toStringPatient(urlManifeste(), 45, 3), Manifest.class);
-        if (distant == null || distant.version == null || distant.files == null) {
-            throw new IOException("manifeste " + univers + " invalide");
-        }
+        Manifest distant = Manifest.lire(Downloader.toStringPatient(urlManifeste(), 45, 3));
         Manifest local = lireCache();
+        String defaut = Manifest.defaut(distant, local);
+        if (defaut != null) throw new IOException("manifeste " + univers + " refusé : " + defaut);
         Map<String, String> installe = new HashMap<>();
         if (local != null && local.files != null) {
             for (ManifestEntry e : local.files) {
