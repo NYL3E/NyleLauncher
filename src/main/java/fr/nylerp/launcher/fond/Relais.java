@@ -41,10 +41,13 @@ final class Relais {
     static final int PERIODE_S = Integer.getInteger("nyle.relais.periode", 15 * 60);
     /** Une version qui n'arrive pas à s'installer (antivirus, réseau) n'est pas retéléchargée toute la journée. */
     static final int ESSAIS_MAX = 3;
+    /** Le temps qu'une version démarrée prenne la place : pendant ce délai, on n'en démarre pas une seconde. */
+    private static final long DEPART_NS = TimeUnit.MINUTES.toNanos(3);
 
     private static ScheduledExecutorService minuterie;
     private static String versionEssayee = "", versionAnnoncee = "";
     private static int essais;
+    private static long dernierDepart = -DEPART_NS;
 
     private Relais() { }
 
@@ -130,9 +133,11 @@ final class Relais {
                 Fond.notifier("Nouvelle version du launcher", "Clique ici pour la charger, tes réglages sont gardés.", () -> lancer(false));
                 return;
             }
+            if (System.nanoTime() - dernierDepart < DEPART_NS) return;
             if (!v.equals(versionEssayee)) { versionEssayee = v; essais = 0; }
             if (++essais > ESSAIS_MAX) return;
             LOG.info("Relais : la {} est sortie, ce launcher ({}) lui laisse la place", v, Constants.runningPayloadVersion());
+            dernierDepart = System.nanoTime();
             lancer(true);
         } catch (Throwable t) {
             LOG.info("Relais : vérification remise à plus tard ({})", t.toString());
