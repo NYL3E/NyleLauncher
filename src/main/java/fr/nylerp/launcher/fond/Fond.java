@@ -1,6 +1,7 @@
 package fr.nylerp.launcher.fond;
 
 import fr.nylerp.launcher.config.AppPaths;
+import fr.nylerp.launcher.config.Constants;
 import fr.nylerp.launcher.config.Settings;
 import javafx.application.Platform;
 import javafx.stage.Stage;
@@ -64,6 +65,8 @@ public final class Fond {
     private static volatile String ouvertureEnAttente;
     private static ScheduledExecutorService veilleMac;
     private static boolean etaitActive;
+    /** La fenêtre est-elle ouverte ? Écrit sur le fil JavaFX, lu par {@link Relais} et par le fil d'instance. */
+    private static volatile boolean visible;
 
     private static final List<Runnable> masquage = new CopyOnWriteArrayList<>();
     private static final List<Runnable> affichage = new CopyOnWriteArrayList<>();
@@ -80,7 +83,7 @@ public final class Fond {
      */
     public static boolean prendreLaMain(String[] args) {
         lanceEnFond = args != null && Arrays.asList(args).contains(ARG_FOND);
-        instance = new InstanceUnique(AppPaths.rootDir());
+        instance = new InstanceUnique(AppPaths.rootDir(), Constants.runningPayloadVersion(), Fond::peutCeder);
         InstanceUnique.Resultat r = instance.acquerir(lanceEnFond ? "FOND" : "OUVRIR", Fond::recevoir);
         LOG.info("Fond : lancement {} — instance {}", lanceEnFond ? "en fond" : "normal", r);
         return r != InstanceUnique.Resultat.RELAYEE;
@@ -109,6 +112,7 @@ public final class Fond {
         // et permet de le couper) : jamais à l'insu d'un joueur qui vient de recevoir la mise à jour.
         DemarrageAuto.synchroniser(reglages.demarrageAuto && reglages.accueilVu);
         if (Systeme.mac()) demarrerVeilleMac();
+        if (instance != null && instance.resultat() == InstanceUnique.Resultat.PREMIERE) Relais.surveiller();
 
         String enAttente = ouvertureEnAttente;
         ouvertureEnAttente = null;
@@ -118,6 +122,7 @@ public final class Fond {
             return true;
         }
         construite = true;
+        visible = true;
         if (enAttente != null && !enAttente.isEmpty() && navigateur != null) {
             String cible = enAttente;
             Platform.runLater(() -> naviguer(cible));
@@ -134,6 +139,7 @@ public final class Fond {
             return;
         }
         surFx(() -> {
+            visible = true;
             if (Systeme.mac()) MacApp.politique(MacApp.NORMALE);
             if (!construite) {
                 construite = true;
@@ -157,6 +163,8 @@ public final class Fond {
             if (stage == null) return;
             boolean premiereFois = !astuceVue();
             stage.hide();
+            visible = false;
+            Relais.bientot();
             for (Runnable r : masquage) executer(r);
             if (Systeme.mac()) {
                 MacApp.politique(MacApp.ACCESSOIRE);
@@ -178,6 +186,7 @@ public final class Fond {
         LOG.info("Fond : arrêt demandé");
         if (barre != null) barre.retirer();
         if (veilleMac != null) veilleMac.shutdownNow();
+        Relais.arreter();
         if (instance != null) instance.fermer();
         Platform.exit();
         System.exit(0);
@@ -191,12 +200,21 @@ public final class Fond {
      * Appelable depuis n'importe quel fil.
      */
     public static void notifier(String titre, String texte, String cible) {
-        if (!Settings.get().notifications) return;
         // Une annonce qui pointe vers un lien ouvre le navigateur sans sortir la fenêtre du launcher.
-        Runnable clic = fr.nylerp.launcher.annonces.Annonces.estUrl(cible)
+        notifier(titre, texte, fr.nylerp.launcher.annonces.Annonces.estUrl(cible)
                 ? () -> fr.nylerp.launcher.annonces.Annonces.ouvrirUrl(cible)
-                : () -> afficher(cible);
-        surFx(() -> Toast.afficher(titre, texte, clic));
+                : () -> afficher(cible));
+    }
+
+    static void notifier(String titre, String texte, Runnable clic) {
+        if (Settings.get().notifications) surFx(() -> Toast.afficher(titre, texte, clic));
+    }
+
+    static boolean fenetreVisible() { return visible; }
+
+    /** Une version plus récente demande la place : oui si rien n'est en cours, et jamais sous les yeux du joueur quand il n'a rien demandé. */
+    private static boolean peutCeder(String message) {
+        return (!message.startsWith("FOND") || !visible) && Relais.libre();
     }
 
     // ── Réglages ─────────────────────────────────────────────────────────────
@@ -260,6 +278,7 @@ public final class Fond {
     private static void recevoir(String message) {
         LOG.info("Fond : message d'un second lancement : {}", message);
         if (message.startsWith("FOND")) return; // démarrage automatique en double : rien à montrer
+        if (message.startsWith(InstanceUnique.CEDER)) { quitter(); return; }
         String cible = message.startsWith("OUVRIR ") ? message.substring(7).trim() : null;
         afficher(cible);
     }

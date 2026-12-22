@@ -31,12 +31,22 @@ public final class Constants {
      * quelle charge tourne — sinon on ne sait pas distinguer « la mise à jour n'est pas passée » de
      * « la correction ne marche pas ».
      *
-     * <p><b>Production strictement inchangée</b> : hors canal DEV la méthode renvoie le littéral,
-     * exactement comme avant. Aucun joueur de production ne peut voir une valeur différente de celle
-     * qu'il voit aujourd'hui, quelle que soit la propriété système présente.
+     * <p>Le nom du jar que le socle a chargé ({@code launcher-1.1.16.jar}) passe en premier : tous les socles installés
+     * le nomment ainsi, alors que ceux d'avant août 2026 n'exposent pas la propriété. Le littéral ne sert plus qu'aux
+     * lancements de développement. Cette version décide aussi du passage de relais ({@code fond.Relais}).
      */
-    public static String runningPayloadVersion() {
-        if (!DEV) return PAYLOAD_VERSION;
+    public static String runningPayloadVersion() { return VERSION_CHARGEE; }
+
+    private static final String VERSION_CHARGEE = versionChargee();
+
+    private static String versionChargee() {
+        try {
+            String jar = java.nio.file.Path.of(Constants.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getFileName().toString();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("launcher-(\\d+(?:\\.\\d+){1,3})\\.jar").matcher(jar);
+            if (m.matches()) return m.group(1);
+        } catch (Exception lancementDeDeveloppement) {
+            // classes nues : la propriété, puis le littéral
+        }
         String injected = System.getProperty("nyleauth.payloadVersion");
         return (injected != null && !injected.isBlank()) ? injected : PAYLOAD_VERSION;
     }
