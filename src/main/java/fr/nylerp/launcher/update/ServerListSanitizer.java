@@ -50,6 +50,12 @@ public final class ServerListSanitizer {
     };
 
     /**
+     * L'adresse des mini-jeux jusqu'à la 1.1.16. Elle mène toujours au serveur, mais le jeu range l'accord donné au pack de
+     * ressources avec l'adresse exacte : sans ce remplacement, il reposerait la question à chaque joueur déjà installé.
+     */
+    private static final String ANCIENNE_ADRESSE_MINIJEUX = "bw.nylerp.fr:20161";
+
+    /**
      * Inspects {@code <gameDir>/servers.dat} and deletes it if it still carries
      * any deprecated direct-backend entry, so the firstInstallOnly manifest
      * pull restores the clean proxy-only list. Never throws — a self-heal
@@ -75,6 +81,8 @@ public final class ServerListSanitizer {
         // Le reste (anciennes adresses, marqueur de remise à zéro, commun à tous les univers) ne regarde que NyleRP.
         if (mode == ModeDeJeu.MINIJEUX) {
             if (!Files.exists(serversDat)) ecrireServeurUnique(serversDat, mode.titre, true);
+            else changerAdresse(serversDat, ANCIENNE_ADRESSE_MINIJEUX,
+                    fr.nylerp.launcher.config.Constants.serverHost() + ":" + fr.nylerp.launcher.config.Constants.serverPort());
             return;
         }
         boolean enDirect = fr.nylerp.launcher.config.Channel.isDev() || mode == ModeDeJeu.POKENYLE;
@@ -117,6 +125,36 @@ public final class ServerListSanitizer {
         } catch (Exception ex) {
             LOG.warn("servers.dat self-heal failed (left untouched): {}", ex.toString());
         }
+    }
+
+    /**
+     * Met la nouvelle adresse à la place de l'ancienne dans la liste du joueur : son nom, l'accord donné au pack de ressources,
+     * l'ordre et les autres serveurs restent. Rien à faire s'il a retiré notre serveur, ou s'il a déjà la nouvelle adresse.
+     * Dans ce format, un texte n'est précédé que de sa propre longueur : le remplacer ne dérange rien d'autre.
+     */
+    private static void changerAdresse(Path serversDat, String ancienne, String nouvelle) {
+        try {
+            byte[] liste = Files.readAllBytes(serversDat), avant = texte(ancienne), apres = texte(nouvelle);
+            int ou = indexOf(liste, avant);
+            if (ou < 0 || indexOf(liste, apres) >= 0) return;
+            java.io.ByteArrayOutputStream neuve = new java.io.ByteArrayOutputStream(liste.length + apres.length);
+            neuve.write(liste, 0, ou);
+            neuve.write(apres);
+            neuve.write(liste, ou + avant.length, liste.length - ou - avant.length);
+            Path tmp = serversDat.resolveSibling("servers.dat.nouveau");
+            Files.write(tmp, neuve.toByteArray());
+            Files.move(tmp, serversDat, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            LOG.info("servers.dat : {} devient {}", ancienne, nouvelle);
+        } catch (Exception ex) {
+            LOG.warn("changement d'adresse dans servers.dat échoué (liste laissée telle quelle) : {}", ex.toString());
+        }
+    }
+
+    /** Un texte tel que {@code servers.dat} le range : sa longueur, puis ses octets. */
+    private static byte[] texte(String s) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        new java.io.DataOutputStream(bos).writeUTF(s);
+        return bos.toByteArray();
     }
 
     /** @param accepterTextures le pack de ressources du serveur se charge sans question (le serveur l'exige de toute façon) */

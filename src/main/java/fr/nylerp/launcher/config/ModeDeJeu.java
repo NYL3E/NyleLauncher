@@ -59,7 +59,7 @@ public enum ModeDeJeu {
             "pack-minijeux",
             // Par le proxy, comme NyleRP : même adresse et même port, c'est le NOM demandé qui choisit le serveur
             // (« forced-hosts » de Velocity).
-            "bw.nylerp.fr",
+            "play.nyleclub.fr",
             20161,
             "game-minijeux");
 

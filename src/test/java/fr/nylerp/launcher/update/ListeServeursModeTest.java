@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,6 +56,52 @@ class ListeServeursModeTest {
                 "l'entrée doit être nommée pour qu'on la reconnaisse dans le menu");
         assertFalse(brut.contains("play.nylerp.fr"),
                 "pokényle ne passe pas par le proxy : l'adresse du RP n'a rien à faire ici");
+    }
+
+    /** Ce que le launcher écrivait jusqu'à la 1.1.16, puis ce que le jeu en fait : un serveur ajouté par le joueur, à la suite. */
+    private static byte[] liste(String... nomEtAdresse) throws Exception {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream o = new java.io.DataOutputStream(bos);
+        o.writeByte(10); o.writeUTF(""); o.writeByte(9); o.writeUTF("servers"); o.writeByte(10); o.writeInt(nomEtAdresse.length / 2);
+        for (int i = 0; i < nomEtAdresse.length; i += 2) {
+            o.writeByte(8); o.writeUTF("name"); o.writeUTF(nomEtAdresse[i]);
+            o.writeByte(8); o.writeUTF("ip"); o.writeUTF(nomEtAdresse[i + 1]);
+            o.writeByte(1); o.writeUTF("acceptTextures"); o.writeByte(1); o.writeByte(0);
+        }
+        o.writeByte(0);
+        return bos.toByteArray();
+    }
+
+    private static byte[] balayer(byte[] avant) throws Exception {
+        ModeDeJeu.definir(ModeDeJeu.MINIJEUX);
+        Path f = AppPaths.gameDir().resolve("servers.dat");
+        Files.createDirectories(f.getParent());
+        if (avant == null) Files.deleteIfExists(f); else Files.write(f, avant);
+        ServerListSanitizer.sweep();
+        return Files.readAllBytes(f);
+    }
+
+    @Test
+    void lesMiniJeuxSeRejoignentParNyleclub() throws Exception {
+        assertArrayEquals(liste("MINI-JEUX", "play.nyleclub.fr:20161"), balayer(null), "première installation");
+    }
+
+    @Test
+    void unJoueurInstalleRecoitLaNouvelleAdresseSansPerdreSaListe() throws Exception {
+        assertArrayEquals(liste("Mes amis", "exemple.fr", "Le BedWars", "play.nyleclub.fr:20161", "Été", "été.fr:25570"),
+                balayer(liste("Mes amis", "exemple.fr", "Le BedWars", "bw.nylerp.fr:20161", "Été", "été.fr:25570")));
+        byte[] deuxieme = Files.readAllBytes(AppPaths.gameDir().resolve("servers.dat"));
+        assertArrayEquals(deuxieme, balayer(deuxieme), "le lancement suivant ne touche plus à rien");
+    }
+
+    @Test
+    void uneListeQueLeJoueurAChangeeResteLaSienne() throws Exception {
+        for (byte[] sienne : new byte[][]{
+                liste("Mes amis", "exemple.fr"),                                                        // il a retiré notre serveur
+                liste("A", "play.nyleclub.fr:20161", "B", "bw.nylerp.fr:20161"),                        // il a déjà les deux
+                liste("Autre port", "bw.nylerp.fr:20162"),
+                {10, 0, 0, 0}, {}})
+            assertArrayEquals(sienne, balayer(sienne));
     }
 
     @Test
