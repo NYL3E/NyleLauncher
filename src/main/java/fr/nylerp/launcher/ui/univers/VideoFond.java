@@ -17,8 +17,10 @@ import javafx.util.Duration;
  * <li><b>Mac</b> : lancer un lecteur vidéo avant sa première image, ou le détruire, peut figer tout le launcher : JavaFX
  *     arrête le minuteur d'écran ({@code CVDisplayLinkStop}) au moment où le système le relance, et cet arrêt ne rend jamais la
  *     main. Un lecteur se crée donc à l'arrêt, ne se lance qu'une fois sa première image passée, et ne se détruit pas.</li>
- * <li><b>Windows</b> : sur un ordinateur chargé, le décodeur du système ne rend parfois aucune image, quel que soit le format de
- *     la vidéo : {@code ERROR_MEDIA_INVALID}, ou une boucle qui recommence dix fois par seconde. Un lecteur neuf repart.</li>
+ * <li><b>Windows</b> : JavaFX arrête et relance le décodeur du système au départ et à chaque tour. Sur un ordinateur chargé, ce
+ *     décodeur manque parfois la première image, et ne rend plus rien jusqu'à l'image clé suivante. Sans image clé suivante :
+ *     {@code ERROR_MEDIA_INVALID}, ou une boucle folle. La vidéo en porte donc une toutes les demi-secondes, et un lecteur neuf
+ *     remplace celui qui a lâché.</li>
  * </ul>
  */
 final class VideoFond {
@@ -88,7 +90,7 @@ final class VideoFond {
             p.setOnRepeat(() -> {
                 long ecart = System.nanoTime() - dernierTour;
                 dernierTour += ecart;
-                if (ecart < 1_000_000_000L) { refaire(p, "un tour en " + ecart / 1_000_000 + " ms"); return; }
+                if (ecart / 1e6 < p.getTotalDuration().toMillis() / 2) { refaire(p, "un tour en " + ecart / 1_000_000 + " ms"); return; }
                 pannes = 0;
                 if (p == lecteur) surTour.run();
             });
