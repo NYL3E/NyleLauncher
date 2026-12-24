@@ -1,12 +1,16 @@
 package fr.nylerp.launcher.ui.univers;
 
 import com.google.gson.Gson;
+import fr.nylerp.launcher.auth.Account;
 import fr.nylerp.launcher.config.Settings;
+import fr.nylerp.launcher.skin.Skin;
+import fr.nylerp.launcher.skin.SkinJoueur;
 import javafx.animation.AnimationTimer;
 import javafx.animation.FadeTransition;
 import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Group;
+import javafx.scene.Node;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
@@ -21,10 +25,14 @@ import javafx.util.Duration;
 import org.slf4j.LoggerFactory;
 
 import java.io.InputStreamReader;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * LE FOND DES MINI-JEUX — FELL4ELI charge sur son pont de laine, entre deux bases de BedWars.
@@ -33,22 +41,36 @@ import java.util.Random;
  * place que donne {@code scene.json}. Seuls des nœuds bougent, aucun canevas n'est redessiné : les nuages glissent, les
  * bannières ondulent, le diamant tourne, la poussière d'or passe derrière le héros. Le sol, le héros et l'adversaire
  * partagent la même parallaxe : les pieds ne glissent jamais. La minuterie s'arrête dès que l'univers est caché.
+ *
+ * <p>L'adversaire de droite porte le skin du joueur connecté ({@link PersonnageJoueur}) ; tant qu'il est inconnu, c'est le guerrier bleu.
  */
 final class SceneMinijeux extends Pane {
 
     private static final String DOSSIER = "/images/univers/minijeux/";
     /** Scène un peu plus grande que la fenêtre : la parallaxe ne découvre jamais un bord. */
     private static final double ZOOM = 1.03;
+    /** Largeur de la scène rendue, en pixels ; les boîtes de {@code scene.json} s'y rapportent. */
+    private static final int LARGEUR = 2360;
     private static final int GRAINS = 26;
     /** Sous ce rythme, mesuré pendant les premières secondes, le fond reste une image fixe. */
     private static final double RYTHME_MINIMAL = 40;
 
-    /** {@code scene.json} : taille de la scène et boîte (x, y, largeur, hauteur) de chaque couche. */
-    private static final class Plan { int largeur, hauteur; Map<String, int[]> couches; int[] planche; }
+    /** {@code scene.json} : la boîte (x, y, largeur, hauteur) de chaque couche. */
+    private static final class Plan { Map<String, int[]> couches; int[] planche; }
     private record Grain(Rectangle vue, double x, double y, double vitesse, double balancement, double phase, double duree) { }
+
+    private static WeakReference<SceneMinijeux> gardee = new WeakReference<>(null);
 
     private final double l, h;
     private final Group ciel = new Group(), nuages = new Group(), monde = new Group(), poussiere = new Group(), heros = new Group();
+    private final Group adversaire = new Group();
+    /** Levée quand le personnage a sa première apparence, ou après un instant : la scène s'ouvre avec elle, sans l'attendre longtemps. */
+    private final CompletableFuture<Void> premiere = new CompletableFuture<>();
+    /** Le guerrier bleu et sa boîte ; {@code joueur} : le personnage peint qui prend sa place, {@code null} tant qu'il n'y en a pas. */
+    private Image guerrier, joueur;
+    private int[] boiteGuerrier;
+    private volatile Skin porte;
+    private int habillage;
     private final Grain[] grains = new Grain[GRAINS];
     private final Shear ondeRouge = new Shear(), ondeBleue = new Shear();
     private final Scale souffle = new Scale(), souffleAdverse = new Scale();
@@ -60,7 +82,15 @@ final class SceneMinijeux extends Pane {
     private double temps, cibleX, cibleY, x, y, mesure;
     private int images;
 
-    SceneMinijeux(double echelle) {
+    /** La scène pour ce compte. Quand le compte change, la même passe d'un univers à l'autre : seul le personnage change. */
+    static SceneMinijeux pour(double echelle, Account compte) {
+        SceneMinijeux s = gardee.get();
+        if (s == null || s.l != 1180 * echelle) gardee = new WeakReference<>(s = new SceneMinijeux(echelle));
+        s.habiller(compte);
+        return s;
+    }
+
+    private SceneMinijeux(double echelle) {
         l = 1180 * echelle;
         h = 700 * echelle;
         setPrefSize(l, h);
@@ -101,13 +131,17 @@ final class SceneMinijeux extends Pane {
 
     private void charger(double sortie) {
         long debut = System.nanoTime();
+        premiere.completeOnTimeout(null, 1500, TimeUnit.MILLISECONDS);
         try (var lecteur = new InputStreamReader(SceneMinijeux.class.getResourceAsStream(DOSSIER + "scene.json"), StandardCharsets.UTF_8)) {
             Plan plan = new Gson().fromJson(lecteur, Plan.class);
-            double k = l * ZOOM / plan.largeur, finesse = Math.min(1, k * sortie);
+            double finesse = finesse(sortie);
             Map<String, Image> vues = new HashMap<>();
             for (var c : plan.couches.entrySet()) vues.put(c.getKey(), couche(c.getKey(), c.getValue(), finesse, plan.planche));
-            LoggerFactory.getLogger(SceneMinijeux.class).info("Fond des mini-jeux chargé en {} ms", (System.nanoTime() - debut) / 1_000_000);
-            Platform.runLater(() -> installer(plan, vues, k));
+            long couches = System.nanoTime();
+            premiere.join();
+            LoggerFactory.getLogger(SceneMinijeux.class).info("Fond des mini-jeux chargé en {} ms, dont {} ms d'attente du personnage",
+                    (System.nanoTime() - debut) / 1_000_000, (System.nanoTime() - couches) / 1_000_000);
+            Platform.runLater(() -> installer(plan, vues));
         } catch (Throwable e) {
             LoggerFactory.getLogger(SceneMinijeux.class).warn("Fond des mini-jeux non chargé : {}", e.toString());   // le ciel dégradé reste
         }
@@ -135,26 +169,35 @@ final class SceneMinijeux extends Pane {
 
     private static String adresse(String fichier) { return SceneMinijeux.class.getResource(DOSSIER + fichier).toExternalForm(); }
 
-    private void installer(Plan plan, Map<String, Image> vues, double k) {
-        double gauche = -l * (ZOOM - 1) / 2, haut = -h * (ZOOM - 1) / 2;
+    private double finesse(double sortie) { return Math.min(1, l * ZOOM / LARGEUR * sortie); }
+
+    /** L'image à sa place : {@code boite} en pixels de la scène (x, y, largeur, hauteur). */
+    private ImageView poser(Image image, int... boite) {
+        double k = l * ZOOM / LARGEUR;
+        ImageView vue = new ImageView(image);
+        vue.setFitWidth(boite[2] * k);
+        vue.setFitHeight(boite[3] * k);
+        vue.setLayoutX(-l * (ZOOM - 1) / 2 + boite[0] * k);
+        vue.setLayoutY(-h * (ZOOM - 1) / 2 + boite[1] * k);
+        vue.setSmooth(true);
+        return vue;
+    }
+
+    private void installer(Plan plan, Map<String, Image> vues) {
         Map<String, ImageView> v = new HashMap<>();
-        plan.couches.forEach((nom, b) -> {
-            ImageView vue = new ImageView(vues.get(nom));
-            vue.setFitWidth(b[2] * k);
-            vue.setFitHeight(b[3] * k);
-            vue.setLayoutX(gauche + b[0] * k);
-            vue.setLayoutY(haut + b[1] * k);
-            vue.setSmooth(true);
-            v.put(nom, vue);
-        });
+        plan.couches.forEach((nom, boite) -> v.put(nom, poser(vues.get(nom), boite)));
         planche = plan.planche;
         diamant = v.get("diamant");
         ciel.getChildren().add(v.get("ciel"));
         nuages.getChildren().add(v.get("nuages"));
-        for (String nom : new String[]{"terre", "banniere-red", "banniere-blue", "adversaire", "diamant"}) monde.getChildren().add(v.get(nom));
+        guerrier = vues.get("adversaire");
+        boiteGuerrier = plan.couches.get("adversaire");
+        adversaire.getChildren().add(personnage());
+        monde.getChildren().addAll(v.get("terre"), v.get("banniere-red"), v.get("banniere-blue"), adversaire, v.get("diamant"));
         v.get("banniere-red").getTransforms().add(ondeRouge);                 // l'étoffe tient par le haut
         v.get("banniere-blue").getTransforms().add(ondeBleue);
-        souffler(v.get("adversaire"), souffleAdverse);
+        souffleAdverse.setPivotY(v.get("adversaire").getLayoutY() + v.get("adversaire").getFitHeight());
+        adversaire.getTransforms().add(souffleAdverse);
         ImageView corps = v.get("heros");
         heros.getChildren().add(corps);
         souffle.setPivotX(corps.getLayoutX() + corps.getFitWidth() / 2);
@@ -169,10 +212,59 @@ final class SceneMinijeux extends Pane {
         prete = true;
     }
 
-    private static void souffler(ImageView vue, Scale s) {
-        s.setPivotX(vue.getFitWidth() / 2);
-        s.setPivotY(vue.getFitHeight());
-        vue.getTransforms().add(s);
+    // ── Le personnage du joueur ──────────────────────────────────────────────────────────────────
+
+    /** Donne au personnage le skin de ce compte ; rien n'est repeint s'il le porte déjà. */
+    void habiller(Account compte) {
+        int tour;
+        synchronized (premiere) { tour = ++habillage; }
+        double finesse = finesse(sortie());
+        if (compte == null) porter(null, tour, finesse);
+        else SkinJoueur.officiel().suivre(compte, skin -> porter(skin, tour, finesse));
+    }
+
+    /** Hors du fil d'affichage. {@code null} : skin inconnu, le personnage redevient le guerrier bleu (jamais celui d'un autre compte). */
+    private void porter(Skin skin, int tour, double finesse) {
+        synchronized (premiere) {
+            if (tour != habillage) return;                                   // un autre compte a pris la place
+            if (skin != null && skin.equals(porte)) return;                  // il le porte déjà, ou un autre fil est en train de le peindre
+            porte = skin;
+        }
+        Image image = peint(skin, finesse);
+        Platform.runLater(() -> { if (skin == porte && image != joueur) changer(image); });
+        if (skin == porte) premiere.complete(null);                          // sinon, la scène attend celui qui l'a remplacé
+    }
+
+    private static Image peint(Skin skin, double finesse) {
+        try {
+            return skin == null ? null : PersonnageJoueur.peindre(skin, finesse);
+        } catch (Throwable e) {
+            LoggerFactory.getLogger(SceneMinijeux.class).warn("Personnage non peint : {}", e.toString());
+            return null;
+        }
+    }
+
+    /** La nouvelle apparence se pose par-dessus l'ancienne, qui s'efface ensuite : jamais de trou, la pose est la même. */
+    private void changer(Image nouvelle) {
+        joueur = nouvelle;
+        if (!prete) return;                                                  // la scène s'ouvrira avec elle
+        List<Node> anciens = List.copyOf(adversaire.getChildren());
+        ImageView neuf = personnage();
+        neuf.setOpacity(0);
+        adversaire.getChildren().add(neuf);
+        fondu(neuf, 1, () -> anciens.forEach(a -> fondu(a, 0, () -> adversaire.getChildren().remove(a))));
+    }
+
+    private static void fondu(Node n, double opacite, Runnable apres) {
+        FadeTransition f = new FadeTransition(Duration.millis(300), n);
+        f.setToValue(opacite);
+        f.setOnFinished(e -> apres.run());
+        f.play();
+    }
+
+    private ImageView personnage() {
+        return joueur == null ? poser(guerrier, boiteGuerrier)
+                : poser(joueur, PersonnageJoueur.X, PersonnageJoueur.Y, PersonnageJoueur.LARGEUR, PersonnageJoueur.HAUTEUR);
     }
 
     private void tournerDiamant(int image) {

@@ -73,7 +73,7 @@ public final class UniversMinijeux extends StackPane {
         setClip(new Rectangle(l, h));
         setStyle("-fx-background-color: " + CIEL + ";");
 
-        scene = new SceneMinijeux(echelle);
+        scene = SceneMinijeux.pour(echelle, compte);
         setOnMouseMoved(e -> scene.viser(e.getX() / l * 2 - 1, e.getY() / h * 2 - 1));
 
         // voiles : le haut (barre de la fenêtre et logo) et le coin du lancement restent lisibles sur la lumière du couchant
@@ -107,6 +107,9 @@ public final class UniversMinijeux extends StackPane {
         getChildren().addAll(scene, voile, haut, jeux, zoneAction);
         Services.etatPokenyle.surChangement(() -> Platform.runLater(this::rafraichir));
         lanceur.surVerification(this::montrerPuces);          // le manifeste du pack dit les modes et le nombre de cartes
+        lanceur.occupeProperty().addListener((o, avant, occupe) -> {
+            if (!occupe && getScene() != null) scene.habiller(compte);        // une partie vient de finir : il a pu y changer de skin
+        });
         rafraichir();
     }
 
@@ -115,6 +118,7 @@ public final class UniversMinijeux extends StackPane {
     /** L'univers devient visible : le fond s'anime. */
     public void afficher() {
         if (!animationEnPause) scene.demarrer();
+        scene.habiller(compte);
         rafraichir();
         logo.entrer();
     }

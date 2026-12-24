@@ -2,11 +2,13 @@ package fr.nylerp.launcher.ui.coquille;
 
 import fr.nylerp.launcher.auth.Account;
 import fr.nylerp.launcher.config.ModeDeJeu;
+import fr.nylerp.launcher.skin.SkinJoueur;
 import fr.nylerp.launcher.ui.kit.Curseurs;
 import fr.nylerp.launcher.ui.kit.Jetons;
 import fr.nylerp.launcher.ui.kit.Polices;
 import fr.nylerp.launcher.ui.kit.TitreEclats;
 import fr.nylerp.launcher.ui.univers.ImagesDistantes;
+import fr.nylerp.launcher.ui.univers.PersonnageJoueur;
 import fr.nylerp.launcher.ui.univers.UniversPokenyle;
 import fr.nylerp.launcher.univers.AccesMinijeux;
 import fr.nylerp.launcher.univers.Services;
@@ -24,8 +26,10 @@ import javafx.geometry.Pos;
 import javafx.scene.effect.BlurType;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.effect.GaussianBlur;
+import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -34,6 +38,7 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
 import javafx.util.Duration;
+import org.slf4j.LoggerFactory;
 
 import java.util.function.Consumer;
 
@@ -44,11 +49,19 @@ import java.util.function.Consumer;
  */
 final class ChoixUnivers extends StackPane {
 
+    private static final String CARTE_MINIJEUX = "/images/univers/carte-minijeux-2x.jpg";
+    /** Le cadrage de la carte dans la scène des mini-jeux : 1174 pixels de large, à partir du 560ᵉ. */
+    private static final double CADRAGE_X = 560, CADRAGE_LARGEUR = 1174;
+    /** Le coin du guerrier de droite sur la carte de 1040 × 1240 : x, y, largeur, hauteur. */
+    private static final int[] COIN = {708, 796, 304, 296};
+
+    private final Account compte;
     private final Consumer<ModeDeJeu> surChoix;
     private boolean choisi;
     private Text etatNylerp;
 
     ChoixUnivers(double echelle, Account compte, Consumer<ModeDeJeu> surChoix) {
+        this.compte = compte;
         this.surChoix = surChoix;
         double l = 1180 * echelle, h = 700 * echelle;
         setPrefSize(l, h);
@@ -77,7 +90,7 @@ etatPkn, ouvert ? "#22C55E" : "#10a7e6",
         }));
 
         boolean minijeuxOuverts = AccesMinijeux.autorise(compte);
-        StackPane carteMini = carte(CheminsMedias.CARTE_MINIJEUX_2X, "/images/univers/carte-minijeux-2x.jpg",
+        StackPane carteMini = carte(CheminsMedias.CARTE_MINIJEUX_2X, CARTE_MINIJEUX,
                 minijeuxOuverts ? "Ouvert" : "Ouverture " + Services.etatPokenyle.libelleOuvertureMinijeux(),
                 minijeuxOuverts ? "#22C55E" : "#10a7e6", ModeDeJeu.MINIJEUX, null);
 
@@ -120,6 +133,7 @@ etatPkn, ouvert ? "#22C55E" : "#10a7e6",
         bas.setMaxHeight(Region.USE_PREF_SIZE);
         StackPane.setAlignment(bas, Pos.BOTTOM_CENTER);
         cadre.getChildren().add(bas);
+        if (mode == ModeDeJeu.MINIJEUX && compte != null) cadre.getChildren().add(1, joueurSurCarte(lc, image));
 
         StackPane carte = new StackPane(cadre);
         carte.setMaxSize(lc, hc);
@@ -137,6 +151,45 @@ etatPkn, ouvert ? "#22C55E" : "#10a7e6",
         });
         carte.setOnMouseClicked(e -> choisir(carte, mode));
         return carte;
+    }
+
+    /**
+     * Le guerrier de droite prend le skin du joueur, comme dans l'univers : ce coin de la carte est repeint sans lui, le joueur s'y pose,
+     * puis vient le morceau de FELL4ELI qui passe devant. Une image reçue à distance n'a pas cette place : elle reste telle quelle.
+     */
+    private Pane joueurSurCarte(double lc, ImageView carte) {
+        double c = lc / 1040, k = lc / CADRAGE_LARGEUR;
+        Pane pose = new Pane();
+        pose.setMouseTransparent(true);
+        pose.setOpacity(0);
+        pose.visibleProperty().bind(carte.imageProperty().map(i -> i.getUrl() != null && i.getUrl().endsWith(CARTE_MINIJEUX)).orElse(false));
+        SkinJoueur.officiel().suivre(compte, skin -> {
+            if (skin == null) return;                                         // inconnu : le guerrier bleu de la carte reste
+            try {
+                Image fond = ImagesDistantes.classpath("/images/univers/carte-minijeux-coin.jpg", COIN[2] * c * 2, COIN[3] * c * 2);
+                Image devant = ImagesDistantes.classpath("/images/univers/carte-minijeux-coin-devant.png", COIN[2] * c * 2, COIN[3] * c * 2);
+                Image joueur = PersonnageJoueur.peindre(skin, 2 * k);
+                Platform.runLater(() -> {
+                    pose.getChildren().setAll(vue(fond, COIN[0] * c, COIN[1] * c, COIN[2] * c, COIN[3] * c),
+                            vue(joueur, (PersonnageJoueur.X - CADRAGE_X) * k, PersonnageJoueur.Y * k, PersonnageJoueur.LARGEUR * k, PersonnageJoueur.HAUTEUR * k),
+                            vue(devant, COIN[0] * c, COIN[1] * c, COIN[2] * c, COIN[3] * c));
+                    FadeTransition f = new FadeTransition(Duration.millis(300), pose);
+                    f.setToValue(1);
+                    f.play();
+                });
+            } catch (Throwable e) {
+                LoggerFactory.getLogger(ChoixUnivers.class).warn("Carte des mini-jeux sans le joueur : {}", e.toString());
+            }
+        });
+        return pose;
+    }
+
+    private static ImageView vue(Image image, double x, double y, double l, double h) {
+        ImageView v = new ImageView(image);
+        v.relocate(x, y);
+        v.setFitWidth(l);
+        v.setFitHeight(h);
+        return v;
     }
 
     private void choisir(StackPane carte, ModeDeJeu mode) {
