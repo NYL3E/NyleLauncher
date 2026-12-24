@@ -2,6 +2,7 @@ package fr.nylerp.launcher.ui.univers;
 
 import com.google.gson.Gson;
 import fr.nylerp.launcher.auth.Account;
+import fr.nylerp.launcher.config.ModeDeJeu;
 import fr.nylerp.launcher.config.Settings;
 import fr.nylerp.launcher.skin.Skin;
 import fr.nylerp.launcher.skin.SkinJoueur;
@@ -220,7 +221,7 @@ final class SceneMinijeux extends Pane {
         synchronized (premiere) { tour = ++habillage; }
         double finesse = finesse(sortie());
         if (compte == null) porter(null, tour, finesse);
-        else SkinJoueur.officiel().suivre(compte, skin -> porter(skin, tour, finesse));
+        else SkinJoueur.officiel().suivre(compte, ModeDeJeu.MINIJEUX, true, skin -> porter(skin, tour, finesse));
     }
 
     /** Hors du fil d'affichage. {@code null} : skin inconnu, le personnage redevient le guerrier bleu (jamais celui d'un autre compte). */

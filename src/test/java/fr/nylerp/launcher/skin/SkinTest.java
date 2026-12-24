@@ -59,6 +59,23 @@ class SkinTest {
         assertEquals(0x40102030, p[37 * 64 + 21], "veste");
     }
 
+    @Test void laTeteMontreLeVisagePuisSonChapeau() throws IOException {
+        BufferedImage i = damier(64);
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) i.setRGB(40 + x, 8 + y, 0);
+        int[] tete = Skin.lire(png(i), false).tete();
+        for (int n = 0; n < 64; n++) assertEquals(couleur(8 + n % 8, 8 + n / 8), tete[n], "sans chapeau : le visage, ligne par ligne");
+
+        i.setRGB(8, 8, 0xFF640A00);
+        i.setRGB(40, 8, 0xFF0A1428);                                       // un point plein, un translucide (128 sur 255), un vide
+        i.setRGB(9, 8, 0xFF640A00);
+        i.setRGB(41, 8, 0x800A1428);
+        tete = Skin.lire(png(i), false).tete();
+        assertEquals(0xFF0A1428, tete[0]);
+        assertEquals(0xFF370F14, tete[1], "(10 × 128 + 100 × 127) / 255 = 55, puis 15 et 20");
+        assertEquals(couleur(10, 8), tete[2]);
+        assertEquals(couleur(8, 8), Skin.lire(png(damier(32)), false).tete()[0], "le chapeau plein d'un ancien skin n'en est pas un");
+    }
+
     @Test void unSkinDessinePourDesBrasFinsLesGardeMemeDeclareClassique() throws IOException {
         BufferedImage i = damier(64);
         assertFalse(Skin.lire(png(i), false).brasFins());

@@ -58,6 +58,17 @@ public record Skin(int[] points, boolean brasFins) {
         }
     }
 
+    /** La tête vue de face, 8 × 8 points opaques : le visage, puis le chapeau par-dessus, selon son opacité. */
+    public int[] tete() {
+        int[] tete = new int[64];
+        for (int n = 0; n < tete.length; n++) {
+            int i = (8 + n / 8) * COTE + 8 + n % 8, visage = points[i], chapeau = points[i + 32], o = chapeau >>> 24, c = 0xFF;
+            for (int d = 16; d >= 0; d -= 8) c = c << 8 | ((chapeau >> d & 255) * o + (visage >> d & 255) * (255 - o) + 127) / 255;
+            tete[n] = c;
+        }
+        return tete;
+    }
+
     /** Deux skins aux mêmes points sont le même skin. */
     @Override public boolean equals(Object o) { return o instanceof Skin s && brasFins == s.brasFins && Arrays.equals(points, s.points); }
 

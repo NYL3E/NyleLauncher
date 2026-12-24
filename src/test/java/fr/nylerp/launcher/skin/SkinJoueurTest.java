@@ -3,6 +3,7 @@ package fr.nylerp.launcher.skin;
 import com.sun.net.httpserver.HttpServer;
 import fr.nylerp.launcher.auth.Account;
 import fr.nylerp.launcher.auth.OfflineAuth;
+import fr.nylerp.launcher.config.ModeDeJeu;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,11 +67,11 @@ class SkinJoueurTest {
         faux.start();
     }
 
-    private SkinJoueur service() { return service(40); }
+    private SkinJoueur service() { return service(40, 600_000); }
 
-    private SkinJoueur service(long reprise) {
+    private SkinJoueur service(long reprise, long partage) {
         String base = "http://127.0.0.1:" + port + "/";
-        return new SkinJoueur(base + "pseudo/", base + "profil/", base + "texture/", dossier.resolve("skins"), dossier.resolve("skin-en-jeu.json"), reprise);
+        return new SkinJoueur(base + "pseudo/", base + "profil/", base + "texture/", dossier.resolve("skins"), dossier.resolve("skin-en-jeu.json"), reprise, partage);
     }
 
     private static byte[] png(int couleur) throws IOException {
@@ -93,10 +94,12 @@ class SkinJoueurTest {
         Files.writeString(dossier.resolve("skin-en-jeu.json"), "{\"uuid\":\"" + uuid + "\",\"url\":\"" + adresse + "\",\"fin\":" + fin + "}");
     }
 
-    /** Ce que reçoit la fenêtre, dans l'ordre ; vide : « inconnu ». */
-    private static BlockingQueue<Optional<Skin>> suivre(SkinJoueur s, Account c) {
+    /** Ce que reçoit le personnage des mini-jeux, dans l'ordre ; vide : « inconnu ». */
+    private static BlockingQueue<Optional<Skin>> suivre(SkinJoueur s, Account c) { return suivre(s, c, ModeDeJeu.MINIJEUX, true); }
+
+    private static BlockingQueue<Optional<Skin>> suivre(SkinJoueur s, Account c, ModeDeJeu univers, boolean relire) {
         BlockingQueue<Optional<Skin>> recus = new LinkedBlockingQueue<>();
-        s.suivre(c, skin -> recus.add(Optional.ofNullable(skin)));
+        s.suivre(c, univers, relire, skin -> recus.add(Optional.ofNullable(skin)));
         return recus;
     }
 
@@ -168,8 +171,36 @@ class SkinJoueurTest {
 
         Files.delete(dossier.resolve("skin-en-jeu.json"));
         recus = suivre(service, OFFICIEL);
-        couleur(0xFF00CC00, prochain(recus));
         couleur(0xFFCC0000, prochain(recus));
+        plusRien(recus);
+        assertEquals(1, demandes.size(), "le skin du compte est déjà là");
+    }
+
+    @Test void horsDesMinijeuxUnCompteOfficielGardeLeSkinDeSonCompte() throws Exception {
+        reponses.put("/profil/" + ID, profil(mojang(ROUGE), false));
+        enJeu(OFFICIEL.uuid(), "https://textures.minecraft.net/texture/" + VERT, false);
+        SkinJoueur service = service();
+        for (int tour = 0; tour < 2; tour++) {
+            couleur(0xFF00CC00, prochain(suivre(service, OFFICIEL)));
+            for (ModeDeJeu ailleurs : new ModeDeJeu[]{ModeDeJeu.NYLERP, ModeDeJeu.POKENYLE}) {
+                BlockingQueue<Optional<Skin>> recus = suivre(service, OFFICIEL, ailleurs, false);
+                couleur(0xFFCC0000, prochain(recus));
+                plusRien(recus);
+            }
+        }
+        assertEquals(List.of("/texture/" + VERT, "/profil/" + ID, "/texture/" + ROUGE), demandes, "passer de l'un à l'autre ne redemande rien");
+
+        faux.stop(0);
+        service = service();
+        couleur(0xFF00CC00, prochain(suivre(service, OFFICIEL)));
+        couleur(0xFFCC0000, prochain(suivre(service, OFFICIEL, ModeDeJeu.NYLERP, false)));
+    }
+
+    @Test void unAutreCompteGardePartoutLeSkinChoisiEnJeu() throws Exception {
+        enJeu(LIBRE.uuid(), "https://textures.minecraft.net/texture/" + VERT, false);
+        SkinJoueur service = service();
+        for (ModeDeJeu m : ModeDeJeu.values()) couleur(0xFF00CC00, prochain(suivre(service, LIBRE, m, m == ModeDeJeu.MINIJEUX)));
+        assertEquals(List.of("/texture/" + VERT), demandes);
     }
 
     @Test void unPseudoLibreQuiRetireSonSkinReprendLeSkinDorigine() throws Exception {
@@ -177,9 +208,7 @@ class SkinJoueurTest {
         SkinJoueur service = service();
         couleur(0xFF00CC00, prochain(suivre(service, LIBRE)));
         Files.delete(dossier.resolve("skin-en-jeu.json"));
-        BlockingQueue<Optional<Skin>> recus = suivre(service, LIBRE);
-        prochain(recus);
-        assertEquals(Skin.origine(UUID.fromString(LIBRE.uuid())), prochain(recus));
+        assertEquals(Skin.origine(UUID.fromString(LIBRE.uuid())), prochain(suivre(service, LIBRE)));
     }
 
     @Test void uneNoteQuiNestPasALuiOuPasDeMojangEstIgnoree() throws Exception {
@@ -231,7 +260,7 @@ class SkinJoueurTest {
     @Test void reseauCoupeAuPremierLancementPuisRevenu() throws Exception {
         faux.stop(0);
         reponses.put("/profil/" + ID, profil(mojang(ROUGE), false));
-        SkinJoueur service = service(1000);
+        SkinJoueur service = service(1000, 600_000);
         BlockingQueue<Optional<Skin>> recus = suivre(service, OFFICIEL);
         inconnu(recus);                                                           // le guerrier bleu ; la recherche continue
         demarrer(port);
@@ -268,6 +297,22 @@ class SkinJoueurTest {
         couleur(0xFFCC0000, prochain(scene));
         for (int i = 0; i < 5; i++) prochain(suivre(service, OFFICIEL));
         assertEquals(List.of("/profil/" + ID, "/texture/" + ROUGE), demandes);
+    }
+
+    @Test void seulLePersonnageRefaitUneRechercheAncienne() throws Exception {
+        reponses.put("/profil/" + ID, profil(mojang(ROUGE), false));
+        SkinJoueur service = service(40, 0);                                      // toute recherche est aussitôt trop ancienne
+        plusRien(tout(suivre(service, OFFICIEL)));
+        demandes.clear();
+        for (int i = 0; i < 5; i++) for (ModeDeJeu m : ModeDeJeu.values()) couleur(0xFFCC0000, prochain(suivre(service, OFFICIEL, m, false)));
+        assertEquals(List.of(), demandes, "rouvrir le menu des comptes ou changer d'univers ne redemande rien");
+        plusRien(tout(suivre(service, OFFICIEL)));
+        assertEquals(List.of("/profil/" + ID), demandes, "le personnage, lui, relit");
+    }
+
+    private static BlockingQueue<Optional<Skin>> tout(BlockingQueue<Optional<Skin>> recus) throws InterruptedException {
+        couleur(0xFFCC0000, prochain(recus));
+        return recus;
     }
 
     @Test void uneImageOuUneAdresseDouteuseNEntrePas() throws Exception {

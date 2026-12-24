@@ -39,20 +39,20 @@ import java.util.regex.Pattern;
 /**
  * LE SKIN DU COMPTE CONNECTÉ — le même qu'en jeu. Dans l'ordre :
  * <ol>
- *   <li>celui que le joueur portait en jeu, que notre mod note dans {@code skin-en-jeu.json} (un {@code /skin} n'est connu que du serveur) ;</li>
+ *   <li>celui que le joueur portait dans les mini-jeux, que notre mod note dans {@code skin-en-jeu.json} (un {@code /skin} n'est connu
+ *       que du serveur) ; hors des mini-jeux, un compte officiel garde le skin de son compte ;</li>
  *   <li>compte officiel : son skin ; autre compte : celui du compte officiel qui porte ce pseudo (la règle du serveur) ;</li>
  *   <li>sinon, le skin d'origine que le jeu donne à ce joueur.</li>
  * </ol>
  * Services officiels de Mojang seulement. Le dernier skin connu est gardé sur le disque : il s'affiche tout de suite et hors
- * ligne. Une seule recherche par ouverture de la fenêtre et par changement de compte ; un refus ou une panne ne l'efface jamais.
+ * ligne. Une seule recherche par ouverture de la fenêtre et par changement de compte, que se partagent le personnage, la carte et les
+ * têtes de l'en-tête ; un refus ou une panne n'efface jamais rien.
  */
 public final class SkinJoueur {
 
     private static final Logger LOG = LoggerFactory.getLogger(SkinJoueur.class);
     private static final Pattern TEXTURE = Pattern.compile("https?://textures\\.minecraft\\.net/texture/([0-9a-f]{20,80})");
     private static final int POIDS_MAX = 200_000;
-    /** La carte, la scène et les retours sur l'écran partagent la même recherche ; le launcher peut rester ouvert des jours. */
-    private static final long PARTAGE_NS = Duration.ofMinutes(10).toNanos();
     /** Passé ce délai sans rien savoir, on le dit ; assez pour qu'une connexion ordinaire réponde avant. */
     private static final int ATTENTE_MS = 1500;
     /** Réseau coupé : six autres essais, de plus en plus espacés (5 s, 10 s… 160 s). Une réponse, même un refus, arrête tout. */
@@ -66,7 +66,7 @@ public final class SkinJoueur {
                 BANC != null ? BANC + "pseudo/" : "https://api.mojang.com/users/profiles/minecraft/",
                 BANC != null ? BANC + "profil/" : "https://sessionserver.mojang.com/session/minecraft/profile/",
                 BANC != null ? BANC + "texture/" : "https://textures.minecraft.net/texture/",
-                AppPaths.launcherState().resolve("skins"), AppPaths.rootDir().resolve(ModeDeJeu.MINIJEUX.dossier).resolve("skin-en-jeu.json"), 5000);
+                AppPaths.launcherState().resolve("skins"), AppPaths.rootDir().resolve(ModeDeJeu.MINIJEUX.dossier).resolve("skin-en-jeu.json"), 5000, 600_000);
     }
     private static final class Reseau {
         static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
@@ -84,7 +84,8 @@ public final class SkinJoueur {
 
     private final String pseudos, profils, textures;
     private final Path dossier, enJeu;
-    private final long reprise;
+    private final long reprise, partage;
+    /** Par nom de fiche : un compte officiel peut en avoir deux, son skin et celui qu'il porte dans les mini-jeux. */
     private final Map<String, Recherche> recherches = new HashMap<>();
     private final ExecutorService fils = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "skin-joueur");
@@ -92,14 +93,18 @@ public final class SkinJoueur {
         return t;
     });
 
-    /** @param reprise attente avant le premier nouvel essai quand le réseau est coupé, en millisecondes ; elle double à chaque fois */
-    SkinJoueur(String pseudos, String profils, String textures, Path dossier, Path enJeu, long reprise) {
+    /**
+     * @param reprise attente avant le premier nouvel essai quand le réseau est coupé, en millisecondes ; elle double à chaque fois
+     * @param partage passé ce temps, en millisecondes, une recherche peut être refaite : le launcher reste parfois ouvert des jours
+     */
+    SkinJoueur(String pseudos, String profils, String textures, Path dossier, Path enJeu, long reprise, long partage) {
         this.pseudos = pseudos;
         this.profils = profils;
         this.textures = textures;
         this.dossier = dossier;
         this.enJeu = enJeu;
         this.reprise = reprise;
+        this.partage = partage;
     }
 
     public static SkinJoueur officiel() { return Officiel.SERVICE; }
@@ -107,10 +112,13 @@ public final class SkinJoueur {
     /**
      * Donne le skin de ce compte, hors du fil d'affichage : le dernier connu tout de suite, puis celui de la recherche s'il est
      * différent. {@code null} : on n'en sait encore rien (réseau coupé, refus) ; la recherche peut toujours aboutir ensuite.
+     *
+     * @param univers celui où ce skin se montre
+     * @param relire  refaire la recherche si elle a plus de dix minutes ; sinon une seule par compte, tant que le launcher est ouvert
      */
-    public void suivre(Account compte, Consumer<Skin> quand) {
+    public void suivre(Account compte, ModeDeJeu univers, boolean relire, Consumer<Skin> quand) {
         fils.execute(() -> {
-            Recherche r = recherche(compte);
+            Recherche r = recherche(compte, univers, relire);
             CompletableFuture<Connu> premier = r.connu != null ? CompletableFuture.completedFuture(r.connu)
                     : r.reponse.copy().completeOnTimeout(null, ATTENTE_MS, TimeUnit.MILLISECONDS);
             premier.thenAccept(p -> {
@@ -122,25 +130,29 @@ public final class SkinJoueur {
         });
     }
 
-    private synchronized Recherche recherche(Account compte) {
-        EnJeu porte = porteEnJeu(compte);
-        Recherche avant = recherches.get(compte.uuid());
-        if (avant != null && System.nanoTime() - avant.debut < PARTAGE_NS && Objects.equals(porte, avant.enJeu)) return avant;
-        Connu connu = avant == null ? lire(compte) : avant.reponse.getNow(avant.connu);
-        Recherche r = new Recherche(System.nanoTime(), porte, connu, CompletableFuture.supplyAsync(() -> chercher(compte, porte, connu), fils));
-        recherches.put(compte.uuid(), r);
+    private synchronized Recherche recherche(Account compte, ModeDeJeu univers, boolean relire) {
+        EnJeu porte = univers == ModeDeJeu.MINIJEUX || compte.isOffline() ? porteEnJeu(compte) : null;
+        String nom = compte.uuid() + (porte == null ? "" : "-jeu");
+        Recherche avant = recherches.get(nom);
+        boolean perimee = avant != null && relire && System.nanoTime() - avant.debut > partage * 1_000_000;
+        if (avant != null && !perimee && Objects.equals(porte, avant.enJeu)) return avant;
+        Connu connu = avant != null ? avant.reponse.getNow(avant.connu) : lire(compte, nom);
+        if (connu == null && porte != null) connu = lire(compte, compte.uuid());                // skin tout juste choisi : celui du compte en attendant
+        Connu dernier = connu;
+        Recherche r = new Recherche(System.nanoTime(), porte, dernier, CompletableFuture.supplyAsync(() -> chercher(compte, nom, porte, dernier), fils));
+        recherches.put(nom, r);
         return r;
     }
 
     /** Le skin trouvé, ou le dernier connu (peut-être aucun) si rien n'a pu répondre. */
-    private Connu chercher(Account compte, EnJeu porte, Connu connu) {
+    private Connu chercher(Account compte, String nom, EnJeu porte, Connu connu) {
         try {
             for (int essai = 0; ; essai++) {
                 try {
                     Fiche neuve = demander(compte, porte, connu == null ? null : connu.fiche);
                     if (connu != null && neuve.equals(connu.fiche)) return connu;
                     Connu c = new Connu(neuve, skin(neuve, compte));
-                    ecrire(compte, neuve);
+                    ecrire(nom, neuve);
                     return c;
                 } catch (Coupure e) {
                     if (essai == REPRISES) throw e;
@@ -222,11 +234,9 @@ public final class SkinJoueur {
         return f.texture.isEmpty() ? Skin.origine(UUID.fromString(compte.uuid())) : Skin.lire(Base64.getDecoder().decode(f.png), f.fins);
     }
 
-    private Path fichier(Account compte) { return dossier.resolve(UUID.fromString(compte.uuid()) + ".json"); }
-
-    private Connu lire(Account compte) {
+    private Connu lire(Account compte, String nom) {
         try {
-            Path p = fichier(compte);
+            Path p = dossier.resolve(nom + ".json");
             if (!Files.isRegularFile(p)) return null;
             Fiche f = GSON.fromJson(Files.readString(p), Fiche.class);
             return f == null || f.texture == null || f.png == null ? null : new Connu(f, skin(f, compte));
@@ -237,14 +247,14 @@ public final class SkinJoueur {
     }
 
     /** Écrit d'un coup : jamais de fiche à moitié. */
-    private void ecrire(Account compte, Fiche f) {
+    private void ecrire(String nom, Fiche f) {
         try {
             Files.createDirectories(dossier);
-            Path p = fichier(compte), tmp = Files.createTempFile(dossier, "skin", ".tmp");
+            Path tmp = Files.createTempFile(dossier, "skin", ".tmp");
             Files.writeString(tmp, GSON.toJson(f));
-            Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Files.move(tmp, dossier.resolve(nom + ".json"), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            LOG.info("Skin de {} non gardé : {}", compte.username(), e.toString());
+            LOG.info("Skin {} non gardé : {}", nom, e.toString());
         }
     }
 }

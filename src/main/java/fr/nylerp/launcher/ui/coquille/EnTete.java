@@ -24,6 +24,7 @@ import javafx.scene.effect.BlurType;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.WritableImage;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -63,7 +64,11 @@ final class EnTete {
     private Consumer<Account> surChangerCompte = a -> { };
     private boolean ignorerSegment;
 
+    private final Account compte;
+    private int demandesDeTete;
+
     EnTete(Account compte) {
+        this.compte = compte;
         String[] noms = new String[logos.length];
         Node[] vignettes = new Node[logos.length];
         for (ModeDeJeu m : ModeDeJeu.AFFICHES) {
@@ -106,7 +111,7 @@ final class EnTete {
         boutique.setOnMouseClicked(e -> surBoutique.run());
 
         compteBouton = new BoutonCompte(compte == null ? null : compte.username());
-        Tetes.charger(compte, compteBouton::setImage);
+        montrerTete();
         compteBouton.setOnAction(e -> montrerMenuComptes(compteBouton, compte));
 
         droite.setAlignment(Pos.CENTER_RIGHT);
@@ -140,6 +145,12 @@ final class EnTete {
         segment.setChoix(m.rang());
         ignorerSegment = false;
         logo.setImage(logos[m.rang()]);
+    }
+
+    /** (Re)demande la tête du compte ; à appeler quand son skin a pu changer. Une réponse à une demande dépassée est ignorée. */
+    void montrerTete() {
+        int demande = ++demandesDeTete;
+        Tetes.charger(compte, ModeDeJeu.courant() == ModeDeJeu.MINIJEUX, tete -> { if (demande == demandesDeTete) compteBouton.setImage(tete); });
     }
 
     /** Pendant un lancement ou un téléchargement, on ne change pas d'univers sous les pieds du jeu. */
@@ -213,11 +224,13 @@ final class EnTete {
                 }
             });
 
-            ImageView tete = new ImageView();
+            WritableImage attente = new WritableImage(1, 1);                  // un carré pâle tient la place de la tête
+            attente.getPixelWriter().setColor(0, 0, Color.web("#e3ebf6"));
+            ImageView tete = new ImageView(attente);
             tete.setFitWidth(Jetons.rem(1.1));
             tete.setFitHeight(Jetons.rem(1.1));
             tete.setSmooth(false);
-            Tetes.charger(acc, tete::setImage);
+            Tetes.charger(acc, false, tete::setImage);
             HBox ligne = new HBox(Jetons.rem(0.45), tete, col, pousse, actif, bRetirer);
             ligne.setAlignment(Pos.CENTER_LEFT);
             ligne.setPadding(new Insets(Jetons.rem(0.3), Jetons.rem(0.5), Jetons.rem(0.3), Jetons.rem(0.35)));

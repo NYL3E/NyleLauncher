@@ -163,7 +163,7 @@ etatPkn, ouvert ? "#22C55E" : "#10a7e6",
         pose.setMouseTransparent(true);
         pose.setOpacity(0);
         pose.visibleProperty().bind(carte.imageProperty().map(i -> i.getUrl() != null && i.getUrl().endsWith(CARTE_MINIJEUX)).orElse(false));
-        SkinJoueur.officiel().suivre(compte, skin -> {
+        SkinJoueur.officiel().suivre(compte, ModeDeJeu.MINIJEUX, true, skin -> {
             if (skin == null) return;                                         // inconnu : le guerrier bleu de la carte reste
             try {
                 Image fond = ImagesDistantes.classpath("/images/univers/carte-minijeux-coin.jpg", COIN[2] * c * 2, COIN[3] * c * 2);

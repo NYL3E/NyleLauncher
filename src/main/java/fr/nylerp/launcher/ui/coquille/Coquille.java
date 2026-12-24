@@ -95,7 +95,10 @@ public final class Coquille extends StackPane {
         entete.setSurBoutique(this::ouvrirBoutique);
         entete.setSurDiscord(() -> Liens.ouvrir(Services.etatPokenyle.discordUrl()));
         entete.setComptes(surChangerCompte, surAjouterCompte, surDeconnexion);
-        lanceur.occupeProperty().addListener((o, a, occupe) -> entete.verrouillerUnivers(occupe));
+        lanceur.occupeProperty().addListener((o, a, occupe) -> {
+            entete.verrouillerUnivers(occupe);
+            if (!occupe && courant == ModeDeJeu.MINIJEUX) entete.montrerTete();   // comme le personnage : une partie vient de finir
+        });
         lanceur.surFinAnormale(this::afficherFinDuJeu);
 
         banniere = construireBanniere();
@@ -231,7 +234,7 @@ public final class Coquille extends StackPane {
         if (choix != null) return;
         if (courant == ModeDeJeu.POKENYLE && pokenyle != null) pokenyle.afficher();
         if (courant == ModeDeJeu.NYLERP && nylerp != null) nylerp.reprendre();
-        if (courant == ModeDeJeu.MINIJEUX && minijeux != null) minijeux.afficher();
+        if (courant == ModeDeJeu.MINIJEUX && minijeux != null) { minijeux.afficher(); entete.montrerTete(); }
     }
 
     /** Une autre page (paramètres) passe devant : les fonds animés s'arrêtent, la musique de NyleRP continue (comme avant). */
@@ -287,6 +290,8 @@ public final class Coquille extends StackPane {
     }
 
     private void montrer(ModeDeJeu m, boolean anime) {
+        // en entrant dans les mini-jeux, la tête relit le skin avec le personnage ; en sortant, elle redevient celle du compte
+        if (m == ModeDeJeu.MINIJEUX || courant == ModeDeJeu.MINIJEUX) entete.montrerTete();
         courant = m;
         majOutils();
         entete.montrerUnivers(m);

@@ -6,18 +6,25 @@ import fr.nylerp.launcher.auth.AccountStore;
 import fr.nylerp.launcher.config.AppPaths;
 import fr.nylerp.launcher.config.Settings;
 import fr.nylerp.launcher.fond.Fond;
+import fr.nylerp.launcher.ui.kit.BoutonCompte;
 import fr.nylerp.launcher.ui.univers.PersonnageJoueur;
+import javafx.animation.AnimationTimer;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.SnapshotParameters;
+import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.paint.Color;
 import javafx.scene.transform.Transform;
+import javafx.stage.Popup;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import javax.imageio.ImageIO;
 import java.io.File;
@@ -41,8 +48,12 @@ import java.util.function.Predicate;
  *   <li>{@code comptes} (d'origine) : l'univers Mini-jeux avec le premier compte, le passage aux suivants (le fondu image par image),
  *       puis l'écran de choix avec chacun ;</li>
  *   <li>{@code coupure} : premier lancement, réseau coupé ; il ne revient qu'après la première capture ;</li>
- *   <li>{@code enjeu} : une partie où le joueur change de skin, puis une autre où il le retire.</li>
+ *   <li>{@code enjeu} : une partie où le joueur change de skin, puis une autre où il le retire ;</li>
+ *   <li>{@code entete} : la tête de l'en-tête dans les trois univers, au menu des comptes ouvert deux fois, avec chaque compte, puis
+ *       après un skin choisi en jeu.</li>
  * </ul>
+ * {@code essai.temoins=DOSSIER} : des têtes de 8 × 8 ({@code Steve.png}…) ; chaque tête que l'en-tête montre est notée sous le nom de
+ * celle qui lui est identique. {@code essai.service=IMAGE} : la même tête rendue par un service d'images, pour comparer les deux boutons.
  * {@code essai.faux=DOSSIER} : un faux serveur de Mojang ({@code -Dnyle.skins=http://127.0.0.1:PORT/}) sert les fichiers
  * {@code pseudo/…}, {@code profil/…}, {@code texture/…} de ce dossier, et rien d'autre (404).
  */
@@ -66,6 +77,7 @@ public final class EssaiSkin extends LauncherApp {
         this.stage = stage;
         if (FAUX != null && !SCENARIO.equals("coupure")) ouvrirFauxServeur();
         super.start(stage);
+        surveillerLaTete();
         Thread t = new Thread(this::scenario, "essai-skin");
         t.setDaemon(true);
         t.start();
@@ -81,6 +93,7 @@ public final class EssaiSkin extends LauncherApp {
             switch (SCENARIO) {
                 case "coupure" -> retourDuReseau();
                 case "enjeu" -> changerEnJeu();
+                case "entete" -> comparerLesTetes();
                 default -> changerDeCompte();
             }
             code = 0;
@@ -130,6 +143,86 @@ public final class EssaiSkin extends LauncherApp {
         capturer("2-apres-skin-choisi");
         partie(() -> Files.delete(note));
         capturer("3-apres-skin-retire");
+    }
+
+    // ── La tête de l'en-tête ─────────────────────────────────────────────────────────────────────
+
+    private void comparerLesTetes() throws IOException, InterruptedException {
+        for (String univers : new String[]{"nylerp", "pokenyle", "minijeux"}) aller(univers);
+        fx(() -> bouton().setImage(new Image(new File(System.getProperty("essai.service")).toURI().toString(), 64, 64, true, false)));
+        capturer("2-bouton-service", bouton());
+        for (int i = 1; i <= 2; i++) {
+            journal("le menu des comptes s'ouvre, fois n° " + i);
+            fx(() -> bouton().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false)));
+            Popup menu = (Popup) Window.getWindows().stream().filter(w -> w instanceof Popup).findFirst().orElseThrow();
+            capturer("3-menu-" + i + "-ouverture", menu.getScene().getRoot());
+            dormir(1500);
+            capturer("3-menu-" + i, menu.getScene().getRoot());
+            List<String> tetes = new ArrayList<>();
+            fx(() -> { images(menu.getScene().getRoot(), tetes); menu.hide(); });
+            journal("têtes du menu : " + tetes);
+        }
+        for (int n = AccountStore.list().size() - 1; n >= 0; n--) {
+            journal("compte n° " + n + " : " + AccountStore.list().get(n).username() + ", " + AccountStore.list().get(n).type());
+            passerA(n);
+            dormir(2500);
+            capturer("4-compte-" + n);
+        }
+        Path note = AppPaths.gameDir().resolve("skin-en-jeu.json");
+        partie(() -> Files.writeString(note, System.getProperty("essai.enjeu")));
+        for (String univers : new String[]{"minijeux", "nylerp", "pokenyle", "minijeux"}) aller(univers);
+        partie(() -> Files.delete(note));
+    }
+
+    private void aller(String univers) {
+        journal("univers " + univers);
+        fx(() -> coquille().naviguer(univers));
+        dormir(1200);
+        capturer("2-bouton-" + univers, bouton());
+        capturer("2-fenetre-" + univers);
+    }
+
+    private BoutonCompte bouton() { return (BoutonCompte) chercher(stage.getScene().getRoot(), n -> n instanceof BoutonCompte); }
+
+    /** Tout ce que l'en-tête montre, image après image : le journal dit chaque changement. */
+    private void surveillerLaTete() {
+        new AnimationTimer() {
+            private String avant = "";
+            private long depuis;
+
+            @Override public void handle(long instant) {
+                BoutonCompte bouton = bouton();
+                if (bouton == null) return;
+                List<String> vue = new ArrayList<>();
+                images(bouton, vue);
+                String tete = vue.isEmpty() ? "la silhouette" : vue.get(0);
+                if (tete.equals(avant)) return;
+                journal("l'en-tête montre " + tete + (avant.isEmpty() ? "" : ", après " + avant + " pendant " + (instant - depuis) / 1_000_000 + " ms"));
+                avant = tete;
+                depuis = instant;
+            }
+        }.start();
+    }
+
+    private static void images(Node n, List<String> noms) {
+        if (n instanceof ImageView v) noms.add(nom(v.getImage()));
+        if (n instanceof Parent p) p.getChildrenUnmodifiable().forEach(e -> images(e, noms));
+    }
+
+    /** Le témoin qui a exactement les 64 mêmes points. */
+    private static String nom(Image vue) {
+        File[] temoins = new File(System.getProperty("essai.temoins", "")).listFiles((d, n) -> n.endsWith(".png"));
+        if (temoins != null) for (File f : temoins) if (memeTete(vue, new Image(f.toURI().toString()))) return f.getName().replace(".png", "");
+        return "une tête inconnue";
+    }
+
+    private static boolean memeTete(Image a, Image b) {
+        for (int n = 0; n < 64; n++) if (point(a, n) != point(b, n)) return false;
+        return true;
+    }
+
+    private static int point(Image i, int n) {
+        return i.getPixelReader().getArgb((int) ((n % 8 + 0.5) * i.getWidth() / 8), (int) ((n / 8 + 0.5) * i.getHeight() / 8));
     }
 
     private interface Geste { void faire() throws IOException; }

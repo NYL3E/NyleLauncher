@@ -25,7 +25,7 @@ class BasculeUniversTest {
         Path home = Files.createTempDirectory("nyle-bascule-home");
         File journal = home.resolve("essai.log").toFile();
         String java = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
-        Process p = new ProcessBuilder(java, "-Duser.home=" + home, "-Dnyle.medias.manifest=file:///inexistant",
+        Process p = new ProcessBuilder(java, "-Duser.home=" + home, "-Dnyle.medias.manifest=file:///inexistant", "-Dnyle.skins=http://127.0.0.1:9/",
                 "-cp", System.getProperty("java.class.path"), "fr.nylerp.launcher.ui.coquille.EssaiBascule")
                 .redirectErrorStream(true).redirectOutput(journal).start();
         boolean fini = p.waitFor(240, TimeUnit.SECONDS);
