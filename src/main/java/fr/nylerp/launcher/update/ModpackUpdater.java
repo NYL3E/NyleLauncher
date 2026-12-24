@@ -281,7 +281,7 @@ public final class ModpackUpdater {
         // vite. Chaque fichier garde exactement le traitement d'avant : ancienne version du mod
         // retirée, téléchargement, empreinte vérifiée ; la première erreur arrête tout.
         if (!aTelecharger.isEmpty()) {
-            telechargerEnParallele(aTelecharger, gameDir, modsDir, hashes, done, total, bytesDone, bytesTotal);
+            telechargerEnParallele(aTelecharger, gameDir, modsDir, modsManifestNames, hashes, done, total, bytesDone, bytesTotal);
         }
         } finally {
             hashes.save(hashCacheFile);
@@ -359,13 +359,13 @@ public final class ModpackUpdater {
     /** Téléchargements simultanés : assez pour remplir la ligne, assez peu pour ménager les CDN. */
     static final int TELECHARGEMENTS_SIMULTANES = 4;
 
-    private void telechargerEnParallele(List<ManifestEntry> fichiers, Path gameDir, Path modsDir, HashCache hashes,
+    private void telechargerEnParallele(List<ManifestEntry> fichiers, Path gameDir, Path modsDir, Set<String> modsManifestNames, HashCache hashes,
                                         int dejaFaits, int total, long octetsDeja, long octetsTotal) throws IOException {
         // Les anciennes versions des mods sont retirées AVANT, une fois, sur ce fil : deux tâches ne
         // nettoient jamais le même préfixe de mod en même temps.
         for (ManifestEntry e : fichiers) {
             String pth = e.path.replace('\\', '/');
-            if (pth.startsWith("mods/")) removeOtherVersions(modsDir, gameDir.resolve(e.path).getFileName().toString());
+            if (pth.startsWith("mods/")) removeOtherVersions(modsDir, gameDir.resolve(e.path).getFileName().toString(), modsManifestNames);
         }
         java.util.concurrent.atomic.AtomicInteger faits = new java.util.concurrent.atomic.AtomicInteger(dejaFaits);
         java.util.concurrent.atomic.AtomicLong octets = new java.util.concurrent.atomic.AtomicLong(octetsDeja);
@@ -462,10 +462,12 @@ public final class ModpackUpdater {
      * (i.e. shares the same {@link #modPrefix} but has a different version). This
      * guarantees exactly ONE version of each managed mod regardless of the state
      * of the {@code .nyle_managed_mods} record or any GitHub asset-name
-     * sanitization that could have desynced it. The target file itself is never
-     * deleted. Non-versioned jars (no prefix) are left untouched.
+     * sanitization that could have desynced it. A jar the manifest lists is never
+     * deleted, the target included: two jars of one pack may differ by a number
+     * only ({@code vues-1.jar}, {@code vues-2.jar}). Non-versioned jars (no prefix)
+     * are left untouched.
      */
-    private static void removeOtherVersions(Path modsDir, String keepFileName) {
+    private static void removeOtherVersions(Path modsDir, String keepFileName, Set<String> modsManifestNames) {
         String prefix = modPrefix(keepFileName);
         if (prefix == null || !Files.isDirectory(modsDir)) return;
         try (Stream<Path> list = Files.list(modsDir)) {
@@ -473,7 +475,7 @@ public final class ModpackUpdater {
                 .filter(p -> {
                     String n = p.getFileName().toString();
                     return n.endsWith(".jar")
-                            && !n.equals(keepFileName)
+                            && !modsManifestNames.contains(n)
                             && prefix.equals(modPrefix(n));
                 })
                 .forEach(p -> {
@@ -491,8 +493,8 @@ public final class ModpackUpdater {
 
     /**
      * One-time dedup pass run at the START of every sync: for any mod that has
-     * MULTIPLE versioned jars in {@code mods/}, keep the one whose filename the
-     * current manifest lists and delete the rest. If the manifest lists none of
+     * MULTIPLE versioned jars in {@code mods/}, keep every one the current
+     * manifest lists and delete the rest. If the manifest lists none of
      * them (e.g. a mod dropped from the pack — handled by the normal cleanup
      * below), this pass leaves them alone. Only acts on prefixes that actually
      * have a duplicate, so single-version mods and user-added jars are untouched.
@@ -517,17 +519,14 @@ public final class ModpackUpdater {
         for (Map.Entry<String, List<Path>> en : byPrefix.entrySet()) {
             List<Path> jars = en.getValue();
             if (jars.size() < 2) continue; // no duplicate for this mod
-            // Which of these does the manifest list as the canonical version?
-            Path keep = jars.stream()
-                    .filter(p -> modsManifestNames.contains(p.getFileName().toString()))
-                    .findFirst().orElse(null);
-            if (keep == null) continue; // none manifest-listed → leave to normal cleanup/user control
-            for (Path p : jars) {
-                if (p.equals(keep)) continue;
+            List<Path> stale = jars.stream()
+                    .filter(p -> !modsManifestNames.contains(p.getFileName().toString()))
+                    .toList();
+            if (stale.size() == jars.size()) continue; // none manifest-listed → leave to normal cleanup/user control
+            for (Path p : stale) {
                 try {
                     Files.deleteIfExists(p);
-                    LOG.info("Dedup: removed stale duplicate {} (kept {})",
-                            p.getFileName(), keep.getFileName());
+                    LOG.info("Dedup: removed stale duplicate {}", p.getFileName());
                 } catch (Exception ex) {
                     LOG.warn("Dedup could not delete {}: {}", p, ex.toString());
                 }
