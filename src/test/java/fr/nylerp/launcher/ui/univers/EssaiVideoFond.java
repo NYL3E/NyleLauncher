@@ -41,17 +41,16 @@ public final class EssaiVideoFond {
                 return null;
             });
             Set<Integer> vues = new HashSet<>();
-            int fin = 0;
+            int derniere = 0, fin = 0;
             while (System.nanoTime() - debut < secondes * 1_000_000_000L) {
                 Thread.sleep(200);
                 int image = fx(() -> empreinte(vue.snapshot(new SnapshotParameters(), null)));
                 if (image == 0) continue;
-                if (vues.add(image)) {
-                    if (vues.size() == 2) premiere = (System.nanoTime() - debut) / 1_000_000;
-                    if (System.nanoTime() - debut > (secondes - 3) * 1_000_000_000L) fin++;
-                }
+                if (vues.add(image) && vues.size() == 2) premiere = (System.nanoTime() - debut) / 1_000_000;
+                if (image != derniere && System.nanoTime() - debut > (secondes - 3) * 1_000_000_000L) fin++;
+                derniere = image;
             }
-            boolean bon = fin >= 3 || vues.size() > 12 && tours[0] > 0;
+            boolean bon = fin >= 3;                                        // elle bouge encore dans les trois dernières secondes
             if (!bon) echecs++;
             refaits += lecteurs[0] - 1;
             System.out.printf("%s %d : bouge après %d ms, %d images différentes, %d tour(s), %d lecteur(s)%n",

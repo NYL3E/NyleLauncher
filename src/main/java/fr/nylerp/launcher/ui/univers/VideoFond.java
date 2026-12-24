@@ -90,7 +90,7 @@ final class VideoFond {
             p.setOnRepeat(() -> {
                 long ecart = System.nanoTime() - dernierTour;
                 dernierTour += ecart;
-                if (ecart / 1e6 < p.getTotalDuration().toMillis() / 2) { refaire(p, "un tour en " + ecart / 1_000_000 + " ms"); return; }
+                if (ecart / 1e6 < p.getCycleDuration().toMillis() / 2) { refaire(p, "un tour en " + ecart / 1_000_000 + " ms"); return; }
                 pannes = 0;
                 if (p == lecteur) surTour.run();
             });

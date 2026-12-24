@@ -14,12 +14,14 @@ import fr.nylerp.launcher.ui.univers.UniversPokenyle;
 import fr.nylerp.launcher.univers.PreTelechargeur;
 import fr.nylerp.launcher.univers.Services;
 import fr.nylerp.launcher.univers.SourceEtatPokenyle;
+import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.image.WritableImage;
+import javafx.scene.media.MediaPlayer;
 import javafx.scene.media.MediaView;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
@@ -69,6 +71,7 @@ public final class EssaiBascule {
     public static void main(String[] args) throws Exception {
         for (int i = 0; i < args.length - 1; i++) if (args[i].equals("--capture")) sortieCaptures = new File(args[i + 1]);
         if (sortieCaptures != null) sortieCaptures.mkdirs();
+        Settings.get().launcherAudioMuted = true;                          // un essai ne fait pas de bruit
         Platform.startup(() -> { });
         fx(() -> {
             Polices.charger();
@@ -202,6 +205,8 @@ public final class EssaiBascule {
         if (fx(() -> trouver(coquille, MediaView.class)) != null) echecs.add("G2 vidéo coupée mais encore là");
         fx(() -> { trouver(coquille, UniversNylerp.class).basculerVideo(); return null; });
         verifierVideo("G3 la vidéo coupée puis remise tourne");
+        verifierBoucle("G4 le même lecteur enchaîne les tours");
+        arretsSurImage(Integer.getInteger("essai.arrets", 12));
 
         // E. pendant un téléchargement : le segment est verrouillé, l'univers ne bouge pas et reste valide
         ouvrir(CRACK, "pokenyle");
@@ -210,6 +215,46 @@ public final class EssaiBascule {
         naviguer("nylerp");
         attendre(1000);
         verifier("E pendant un lancement (vue inchangée, valide)", "pokenyle", "nylerp");
+    }
+
+    /**
+     * H. L'arrêt sur image de NyleRP, vidéo en marche, plusieurs fois de suite. À chaque arrêt, JavaFX arrête le minuteur d'écran sur
+     * le fil d'affichage : la fenêtre doit continuer de répondre, et la vidéo repartir. Tour à tour par le bouton pause, en rangeant la
+     * fenêtre et en changeant d'univers, avec une reprise à un autre instant chaque fois.
+     */
+    private static void arretsSurImage(int fois) throws Exception {
+        long[] rythme = new long[2];                                       // instant de la dernière image de l'interface, plus long intervalle
+        AnimationTimer regard = new AnimationTimer() {
+            @Override public void handle(long t) { if (rythme[0] != 0) rythme[1] = Math.max(rythme[1], t - rythme[0]); rythme[0] = t; }
+        };
+        fx(() -> { regard.start(); return null; });
+        long geste = 0;
+        for (int i = 0; i < fois; i++) {
+            geste = Math.max(geste, arreterVideo(i % 3, true));
+            attendre(100 + i * 137 % 1100);
+            geste = Math.max(geste, arreterVideo(i % 3, false));
+            if (i % 3 == 0) {                                              // deux clics de plus : l'arrêt tombe juste après la reprise
+                attendre(i * 13 % 170);
+                geste = Math.max(geste, arreterVideo(0, true));
+                attendre(i * 7 % 60);
+                geste = Math.max(geste, arreterVideo(0, false));
+            }
+            if (!videoAvance()) echecs.add("H arrêt n° " + (i + 1) + " : la vidéo n'est pas repartie en 20 s");
+        }
+        fx(() -> { regard.stop(); return null; });
+        System.out.println((echecs.isEmpty() ? "OK  " : "FAIL") + " H " + fois + " arrêts sur image : le geste prend " + geste / 1_000_000
+                + " ms au plus, la fenêtre reste " + rythme[1] / 1_000_000 + " ms au plus sans se redessiner");
+    }
+
+    /** Rend le temps passé sur le fil d'affichage. */
+    private static long arreterVideo(int chemin, boolean arret) throws Exception {
+        return fx(() -> {
+            long debut = System.nanoTime();
+            if (chemin == 0) trouver(coquille, UniversNylerp.class).basculerVideo();
+            else if (chemin == 1) { if (arret) coquille.suspendre(); else coquille.reprendre(); }
+            else coquille.naviguer(arret ? "pokenyle" : "nylerp");
+            return System.nanoTime() - debut;
+        });
     }
 
     // ── actions ──────────────────────────────────────────────────────────────────────────────────
@@ -264,20 +309,50 @@ public final class EssaiBascule {
         else { System.out.println("FAIL " + nom + " : " + probleme); echecs.add(nom + " : " + probleme); capturer("echec-" + nom.split(" ")[0]); }
     }
 
-    /** La vidéo avance : sa position change entre deux relevés, dans les vingt secondes. */
     private static void verifierVideo(String nom) throws Exception {
-        double avant = -1;
-        for (int i = 0; i < 80; i++) {
-            double t = fx(() -> {
-                MediaView v = trouver(coquille, MediaView.class);
-                return v == null || v.getMediaPlayer() == null ? -1.0 : v.getMediaPlayer().getCurrentTime().toMillis();
-            });
-            if (avant >= 0 && t > avant) { System.out.println("OK   " + nom); return; }
-            avant = t;
-            attendre(250);
-        }
+        if (videoAvance()) { System.out.println("OK   " + nom); return; }
         System.out.println("FAIL " + nom);
         echecs.add(nom + " : aucune image en 20 s");
+    }
+
+    /** Dans les vingt secondes, la position de la vidéo ET son image changent entre deux relevés. */
+    private static boolean videoAvance() throws Exception {
+        double avant = -1;
+        int image = 0;
+        for (int i = 0; i < 80; i++) {
+            double[] t = {-1};
+            int vue = fx(() -> {
+                MediaView v = trouver(coquille, MediaView.class);
+                if (v == null || v.getMediaPlayer() == null) return 0;
+                t[0] = v.getMediaPlayer().getCurrentTime().toMillis();
+                return empreinte(v.snapshot(null, null));
+            });
+            if (avant >= 0 && t[0] > avant && vue != image) return true;
+            avant = t[0];
+            image = vue;
+            attendre(250);
+        }
+        return false;
+    }
+
+    /** Un lecteur sain n'est pas refait à la fin d'un tour : le même en fait deux de suite, dans les trente secondes. */
+    private static void verifierBoucle(String nom) throws Exception {
+        MediaPlayer lecteur = fx(() -> trouver(coquille, MediaView.class).getMediaPlayer());
+        int tours = fx(lecteur::getCurrentCount);
+        for (int i = 0; i < 120; i++) {
+            attendre(250);
+            if (fx(() -> trouver(coquille, MediaView.class).getMediaPlayer() != lecteur)) break;
+            if (fx(lecteur::getCurrentCount) >= tours + 2) { System.out.println("OK   " + nom); return; }
+        }
+        System.out.println("FAIL " + nom);
+        echecs.add(nom + " : lecteur changé, ou deux tours jamais finis en 30 s");
+    }
+
+    private static int empreinte(WritableImage image) {
+        int h = 1;
+        for (int y = 5; y < image.getHeight(); y += 23)
+            for (int x = 5; x < image.getWidth(); x += 23) h = h * 31 + image.getPixelReader().getArgb(x, y);
+        return h;
     }
 
     private static String diagnostiquer(String[] attendus) {

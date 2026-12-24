@@ -63,6 +63,7 @@ public final class EssaiClics {
     public static void main(String[] args) throws Exception {
         for (int i = 0; i < args.length - 1; i++) if (args[i].equals("--capture")) sortieCaptures = new File(args[i + 1]);
         if (sortieCaptures != null) sortieCaptures.mkdirs();
+        Settings.get().launcherAudioMuted = true;                          // un essai ne fait pas de bruit
         Platform.startup(() -> { });
         Services.etatPokenyle = new EtatFerme();
         Services.preTelechargeur = PreTelechargeur.AUCUN;
