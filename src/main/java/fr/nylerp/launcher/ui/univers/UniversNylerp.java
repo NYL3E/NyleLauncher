@@ -52,11 +52,13 @@ import javafx.util.Duration;
 public final class UniversNylerp extends StackPane {
 
     // ── Lecteurs (ex-MainView) ───────────────────────────────────────────────────────────────────
-    private MediaPlayer player1;
-    private MediaPlayer player2;
+    private static final VideoFond boucle = new VideoFond("/media/videolauncher1.mp4");
+    private static final VideoFond clipSecret = new VideoFond("/media/videolauncher2.mp4");
+    /** Première image de la boucle, sous la vidéo : ce qu'on voit le temps qu'elle démarre, ou si elle ne se lit pas. */
+    private ImageView fixe;
     private MediaView view1;
     private MediaView view2;
-    private MediaPlayer currentPlayer;
+    private boolean clipALEcran;
     private static final java.util.Random RNG = new java.util.Random();
     private static volatile boolean queueVideo2NextLoop = false;
     private static MediaPlayer ambientPlayer;
@@ -161,7 +163,8 @@ public final class UniversNylerp extends StackPane {
     public void suspendre() {
         if (suspendu) return;
         suspendu = true;
-        for (MediaPlayer p : new MediaPlayer[]{player1, currentPlayer == player2 ? player2 : null, ambientPlayer, musicPlayer}) {
+        if (view1 != null) { boucle.arreter(); clipSecret.arreter(); }
+        for (MediaPlayer p : new MediaPlayer[]{ambientPlayer, musicPlayer}) {
             if (p == null) continue;
             try { p.pause(); } catch (Throwable ignored) { }
         }
@@ -171,7 +174,8 @@ public final class UniversNylerp extends StackPane {
     public void reprendre() {
         if (!suspendu) return;
         suspendu = false;
-        for (MediaPlayer p : new MediaPlayer[]{player1, currentPlayer == player2 ? player2 : null, ambientPlayer, musicPlayer}) {
+        lancerVideos();
+        for (MediaPlayer p : new MediaPlayer[]{ambientPlayer, musicPlayer}) {
             if (p == null) continue;
             try { p.play(); } catch (Throwable ignored) { }
         }
@@ -201,9 +205,7 @@ public final class UniversNylerp extends StackPane {
             }
         }
         UniversNylerp v = instanceForLiveUpdate;
-        if (v != null && v.player2 != null && v.currentPlayer == v.player2) {
-            try { v.player2.setMute(audioMuted); } catch (Throwable ignored) {}
-        }
+        if (v != null && v.clipALEcran) clipSecret.muet(audioMuted);
         Settings.get().launcherAudioMuted = audioMuted;
         Settings.get().save();
     }
@@ -214,9 +216,7 @@ public final class UniversNylerp extends StackPane {
         if (ambientPlayer != null) {
             try { ambientPlayer.setVolume(clamped); } catch (Throwable ignored) {}
         }
-        if (instanceForLiveUpdate != null) {
-            try { instanceForLiveUpdate.applyAmbientVolumeToVideo2(clamped); } catch (Throwable ignored) {}
-        }
+        volumeDuClip(clamped);
     }
 
     /** Réglage en direct du volume de la musique. */
@@ -238,57 +238,34 @@ public final class UniversNylerp extends StackPane {
     }
 
     private void construireVideos(StackPane body) {
-        if (view1 != null || player1 != null) return;
+        if (view1 != null) return;
+        fixe = new ImageView(ImagesDistantes.classpath("/media/videolauncher1.jpg", 0, 0));
+        fixe.setPreserveRatio(true);
+        fixe.setFitHeight(hauteurVideo());
         view1 = newBgMediaView();
         view2 = newBgMediaView();
         view2.setVisible(false);
-        body.getChildren().add(0, view1);
-        body.getChildren().add(1, view2);
-        try {
-            player1 = newBgPlayer("/media/videolauncher1.mp4", view1);
-            player2 = newBgPlayer("/media/videolauncher2.mp4", view2);
-            if (player1 == null || player2 == null) {
-                System.err.println("[UniversNylerp] one of the background videos failed to load");
-                if (view1 != null) view1.setVisible(false);
-                if (view2 != null) view2.setVisible(false);
-                return;
-            }
-            player1.setOnRepeat(this::onPlayer1Repeat);
-            player2.setOnRepeat(this::onPlayer2Repeat);
-            currentPlayer = player1;
-            player1.setMute(true);
-            player2.setMute(true);
-            applyAmbientVolumeToVideo2(Settings.get().ambientVolume);
-            if (!suspendu) player1.play();
-            player2.setOnReady(() -> {
-                try {
-                    player2.seek(javafx.util.Duration.ZERO);
-                    player2.pause();
-                } catch (Throwable ignored) {}
-            });
-            player2.play();
-        } catch (Throwable t) {
-            System.err.println("[UniversNylerp] background videos unavailable: " + t);
-            if (view1 != null) view1.setVisible(false);
-            if (view2 != null) view2.setVisible(false);
-        }
+        body.getChildren().addAll(0, java.util.List.of(fixe, view1, view2));
+        boucle.montrer(view1, this::finDeBoucle);
+        clipSecret.montrer(view2, this::finDuClip);
+        volumeDuClip(Settings.get().ambientVolume);
+        lancerVideos();
     }
 
     private void arreterVideos() {
-        for (MediaView v : new MediaView[] { view1, view2 }) {
-            if (v == null) continue;
-            v.setVisible(false);
-            try { v.setMediaPlayer(null); } catch (Throwable ignored) {}
-            corpsFond.getChildren().remove(v);
-        }
-        for (MediaPlayer p : new MediaPlayer[] { player1, player2 }) {
-            if (p == null) continue;
-            try { p.stop(); }    catch (Throwable ignored) {}
-            try { p.dispose(); } catch (Throwable ignored) {}
-        }
-        view1 = null; view2 = null;
-        player1 = null; player2 = null;
-        currentPlayer = null;
+        if (view1 == null) return;
+        finDuClip();
+        boucle.ranger();
+        clipSecret.ranger();
+        corpsFond.getChildren().removeAll(fixe, view1, view2);
+        fixe = null; view1 = null; view2 = null;
+    }
+
+    /** Lance la boucle (et le clip secret s'il est à l'écran), si cet univers est affiché et la vidéo voulue. */
+    private void lancerVideos() {
+        if (suspendu || view1 == null) return;
+        boucle.lancer();
+        if (clipALEcran) clipSecret.lancer();
     }
 
     /** La vidéo (1942 × 1080) COUVRE la fenêtre : hauteur fixée, largeur déduite, recadrage centré.
@@ -298,66 +275,36 @@ public final class UniversNylerp extends StackPane {
         MediaView v = new MediaView();
         v.setPreserveRatio(true);
         v.setSmooth(true);
-        double h = Math.max(hauteur, largeur * 1080.0 / 1942.0);
-        v.setFitHeight(h);
+        v.setFitHeight(hauteurVideo());
         StackPane.setAlignment(v, Pos.CENTER);
         return v;
     }
 
-    private MediaPlayer newBgPlayer(String resourcePath, MediaView attachedView) {
-        try {
-            String url = fr.nylerp.launcher.update.Medias.urlOuClasspath(
-                    "nylerp/" + resourcePath.substring(resourcePath.lastIndexOf('/') + 1), resourcePath);
-            if (url == null) throw new IllegalStateException("vidéo introuvable : " + resourcePath);
-            Media media = new Media(url);
-            media.setOnError(() -> {
-                System.err.println("[UniversNylerp] media decode error (" + resourcePath + "): " + media.getError());
-                Platform.runLater(() -> attachedView.setVisible(false));
-            });
-            MediaPlayer p = new MediaPlayer(media);
-            p.setOnError(() -> {
-                System.err.println("[UniversNylerp] mediaplayer error (" + resourcePath + "): " + p.getError());
-                Platform.runLater(() -> attachedView.setVisible(false));
-            });
-            p.setMute(true);
-            p.setCycleCount(MediaPlayer.INDEFINITE);
-            attachedView.setMediaPlayer(p);
-            return p;
-        } catch (Throwable t) {
-            System.err.println("[UniversNylerp] failed to build player for " + resourcePath + ": " + t);
-            return null;
-        }
-    }
+    private double hauteurVideo() { return Math.max(hauteur, largeur * 1080.0 / 1942.0); }
 
-    private void onPlayer1Repeat() {
-        if (currentPlayer != player1) return;
-        boolean queued    = queueVideo2NextLoop;
-        boolean pickRand2 = RNG.nextDouble() < 0.02;
-        if (!queued && !pickRand2) return;
+    private void finDeBoucle() {
+        if (clipALEcran || !clipSecret.prete()) return;
+        if (!queueVideo2NextLoop && RNG.nextDouble() >= 0.02) return;
         queueVideo2NextLoop = false;
         view2.setVisible(true);
         view1.setVisible(false);
-        try { player2.setMute(audioMuted); } catch (Throwable ignored) {}
-        try { player2.play(); } catch (Throwable ignored) {}
-        currentPlayer = player2;
+        clipSecret.muet(audioMuted);
+        clipSecret.lancer();
+        clipALEcran = true;
     }
 
-    private void onPlayer2Repeat() {
-        if (currentPlayer != player2) return;
+    private void finDuClip() {
+        if (!clipALEcran) return;
         view1.setVisible(true);
         view2.setVisible(false);
-        try {
-            player2.setMute(true);
-            player2.pause();
-            player2.seek(javafx.util.Duration.ZERO);
-        } catch (Throwable ignored) {}
-        currentPlayer = player1;
+        clipSecret.muet(true);
+        clipSecret.arreter();
+        clipSecret.rembobiner();
+        clipALEcran = false;
     }
 
-    private void applyAmbientVolumeToVideo2(double v) {
-        if (player2 == null) return;
-        double boosted = Math.min(1.0, Math.max(0.0, v) * 2.0);
-        try { player2.setVolume(boosted); } catch (Throwable ignored) {}
+    private static void volumeDuClip(double ambiance) {
+        clipSecret.volume(Math.min(1.0, Math.max(0.0, ambiance) * 2.0));
     }
 
     private Scene agentFilterScene;

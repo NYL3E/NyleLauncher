@@ -20,6 +20,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.image.WritableImage;
+import javafx.scene.media.MediaView;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
@@ -193,6 +194,15 @@ public final class EssaiBascule {
         attendre(1300);
         verifier("F2 « Réessayer » reconstruit Pokényle", "pokenyle");
 
+        // G. la vidéo de fond de NyleRP tourne vraiment, après toutes ces bascules, puis coupée et remise
+        ouvrir(CRACK, "nylerp");
+        verifierVideo("G1 la vidéo tourne");
+        fx(() -> { trouver(coquille, UniversNylerp.class).basculerVideo(); return null; });
+        attendre(300);
+        if (fx(() -> trouver(coquille, MediaView.class)) != null) echecs.add("G2 vidéo coupée mais encore là");
+        fx(() -> { trouver(coquille, UniversNylerp.class).basculerVideo(); return null; });
+        verifierVideo("G3 la vidéo coupée puis remise tourne");
+
         // E. pendant un téléchargement : le segment est verrouillé, l'univers ne bouge pas et reste valide
         ouvrir(CRACK, "pokenyle");
         attendre(1000);
@@ -246,8 +256,28 @@ public final class EssaiBascule {
     /** Vérifie que la zone des univers contient UN univers valide, parmi ceux attendus. */
     private static void verifier(String nom, String... attendus) throws Exception {
         String probleme = fx(() -> diagnostiquer(attendus));
+        for (int i = 0; probleme != null && i < 20; i++) {   // ordinateur chargé : la transition peut finir plus tard, mais elle doit finir
+            attendre(250);
+            probleme = fx(() -> diagnostiquer(attendus));
+        }
         if (probleme == null) System.out.println("OK   " + nom);
         else { System.out.println("FAIL " + nom + " : " + probleme); echecs.add(nom + " : " + probleme); capturer("echec-" + nom.split(" ")[0]); }
+    }
+
+    /** La vidéo avance : sa position change entre deux relevés, dans les vingt secondes. */
+    private static void verifierVideo(String nom) throws Exception {
+        double avant = -1;
+        for (int i = 0; i < 80; i++) {
+            double t = fx(() -> {
+                MediaView v = trouver(coquille, MediaView.class);
+                return v == null || v.getMediaPlayer() == null ? -1.0 : v.getMediaPlayer().getCurrentTime().toMillis();
+            });
+            if (avant >= 0 && t > avant) { System.out.println("OK   " + nom); return; }
+            avant = t;
+            attendre(250);
+        }
+        System.out.println("FAIL " + nom);
+        echecs.add(nom + " : aucune image en 20 s");
     }
 
     private static String diagnostiquer(String[] attendus) {

@@ -19,8 +19,18 @@ et la vidéo.
 | `nylerp/music.mp3` | musique de l'accueil NyleRP (sortie du jar) |
 | `nylerp/ambient.mp3` | ambiance feu de camp (sortie du jar) |
 
-Les vidéos `nylerp/videolauncher1.mp4` et `nylerp/videolauncher2.mp4` restent DANS le jar (1,6 Mo,
+Les vidéos `nylerp/videolauncher1.mp4` et `nylerp/videolauncher2.mp4` restent DANS le jar (1,9 Mo,
 vitales) ; les déposer ici les remplacerait à distance.
+
+Une vidéo du launcher porte plusieurs images clés, sinon elle peut rester figée sur un PC chargé
+(`VideoFond.java`) : une toutes les 30 images pour le fond, quelques-unes au début pour le clip.
+
+```
+ffmpeg -i fond.mp4 -an -c:v libx264 -preset veryslow -crf 25 -pix_fmt yuv420p \
+  -x264-params "keyint=30:min-keyint=30:scenecut=0" -movflags +faststart videolauncher1.mp4
+ffmpeg -i clip.mp4 -c:a copy -c:v libx264 -preset veryslow -crf 25 -pix_fmt yuv420p \
+  -force_key_frames 0,0.5,1,2,3.5 -x264-params "scenecut=0" -movflags +faststart videolauncher2.mp4
+```
 
 ## Réservé : médias Pokényle à venir de l'agent du site
 
