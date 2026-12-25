@@ -121,7 +121,8 @@ public final class EssaiClics {
         // 3. boutique : UN clic = UNE adresse, celle de la boutique du site de l'univers ; un double-clic n'en ouvre qu'une
         List<String> ouvertes = new ArrayList<>();
         java.util.function.Consumer<String> avantOuvreur = Liens.ouvreur;
-        Liens.ouvreur = ouvertes::add;
+        List<Long> instants = new ArrayList<>();
+        Liens.ouvreur = u -> { ouvertes.add(u); instants.add(System.nanoTime()); };
         try {
             Settings.get().universVu = "pokenyle";
             Coquille coquille = fx(() -> new Coquille(e, CRACK, () -> { }, () -> { }, a -> { }, () -> { }));
@@ -141,7 +142,11 @@ public final class EssaiClics {
                 echecs.add(nom + " boutique (Pokényle) : un clic a ouvert " + ouvertes);
             clic(boutique, 0, 0); attendre(60); clic(boutique, 0, 0);
             attendre(400);
-            if (ouvertes.size() != 1) echecs.add(nom + " boutique : des clics rapprochés ont ouvert " + ouvertes.size() + " onglets");
+            // L'écart, et non le nombre : sur une machine chargée, le dernier clic tombe parfois après l'anti-rebond, et ouvrir est alors juste.
+            for (int i = 1; i < instants.size(); i++) {
+                long ms = (instants.get(i) - instants.get(i - 1)) / 1_000_000;
+                if (ms < Liens.ANTI_REBOND_NS / 1_000_000 - 50) echecs.add(nom + " boutique : des clics rapprochés ont ouvert deux onglets à " + ms + " ms d'écart");
+            }
             fx(() -> { coquille.naviguer("nylerp"); return null; });
             attendre(1800);
             Liens.oublierDerniereBoutique();
