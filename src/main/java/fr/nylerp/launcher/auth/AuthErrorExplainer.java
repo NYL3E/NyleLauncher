@@ -55,8 +55,8 @@ public final class AuthErrorExplainer {
                 "Microsoft a refusé la session enregistrée — ça arrive après un changement de mot "
                         + "de passe, d'adresse IP ou une longue inactivité.",
                 List.of(
-                    "Clique sur « Continuer avec Microsoft » et reconnecte-toi normalement.",
-                    "Si la fenêtre se referme aussitôt, redémarre le launcher puis réessaie."
+                    "Clique sur « J'ai acheté Minecraft » et reconnecte-toi.",
+                    "Si ça recommence, clique sur « Se connecter avec mon navigateur », juste en dessous."
                 ),
                 raw);
         }
@@ -100,6 +100,7 @@ public final class AuthErrorExplainer {
             "Quelque chose s'est mal passé pendant la connexion à ton compte Microsoft.",
             List.of(
                 "Réessaie — la plupart du temps ça passe au 2e essai.",
+                "Sinon, clique sur « Se connecter avec mon navigateur », sous la carte Microsoft.",
                 "Si ça persiste, connecte-toi une fois sur minecraft.net avec ce compte, "
                         + "puis relance le launcher."
             ),

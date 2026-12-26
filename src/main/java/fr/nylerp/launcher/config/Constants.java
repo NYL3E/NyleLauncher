@@ -85,8 +85,5 @@ public final class Constants {
         return "https://github.com/NYL3E/NyleLauncher/releases/download/" + packTag() + "/";
     }
 
-    /** Microsoft Minecraft public client id — used by MultiMC, Prism, etc. */
-    public static final String MS_CLIENT_ID = "00000000402b5328";
-
     private Constants() {}
 }

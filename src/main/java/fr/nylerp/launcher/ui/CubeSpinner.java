@@ -62,7 +62,9 @@ public final class CubeSpinner extends Pane {
      *               sized so they fit comfortably within a 3-cell grid
      *               of {@code sizePx/3} cells with a small inner gap.
      */
-    public CubeSpinner(double sizePx) {
+    public CubeSpinner(double sizePx) { this(sizePx, Color.WHITE); }
+
+    public CubeSpinner(double sizePx, Color couleur) {
         setPrefSize(sizePx, sizePx);
         setMinSize(sizePx, sizePx);
         setMaxSize(sizePx, sizePx);
@@ -76,7 +78,7 @@ public final class CubeSpinner extends Pane {
             int row = CELLS[i][1];
             double cx = col * cellSize + cellSize / 2.0;
             double cy = row * cellSize + cellSize / 2.0;
-            Rectangle r = new Rectangle(cubeSide, cubeSide, Color.WHITE);
+            Rectangle r = new Rectangle(cubeSide, cubeSide, couleur);
             r.setArcWidth(2);
             r.setArcHeight(2);
             // Pin to the cube centre so scaleX/Y grows symmetrically.

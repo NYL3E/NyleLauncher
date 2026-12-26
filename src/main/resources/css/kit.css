@@ -42,6 +42,9 @@
 .kit-capsule     { -fx-background-color: rgba(255, 255, 255, 0.92); -fx-background-radius: 99px; -fx-padding: 4px 14px;
                    -fx-font-family: "Nunito ExtraBold"; -fx-font-size: 12px; -fx-text-fill: #3d5a8a;
                    -fx-effect: dropshadow(gaussian, rgba(40, 80, 150, 0.18), 8, 0, 0, 2); }
+/* la même, cliquable : un choix discret posé sur le ciel */
+.kit-capsule-lien { -fx-cursor: hand; }
+.kit-capsule-lien:hover, .kit-capsule-lien:focus-visible { -fx-background-color: white; -fx-text-fill: #0b8cc4; }
 /* lien : trait irisé qui se dessine sous le mot (géré en Java) ; ici la couleur */
 .kit-lien        { -fx-font-family: "Nunito ExtraBold"; -fx-text-fill: -kit-actif; -fx-fill: -kit-actif; -fx-cursor: hand; }
 .kit-lien:hover  { -fx-text-fill: #0b8cc4; -fx-fill: #0b8cc4; }

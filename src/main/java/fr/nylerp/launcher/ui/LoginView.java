@@ -1,10 +1,17 @@
 package fr.nylerp.launcher.ui;
 
 import fr.nylerp.launcher.auth.Account;
+import fr.nylerp.launcher.auth.AuthErrorExplainer;
+import fr.nylerp.launcher.auth.ConnexionCode;
+import fr.nylerp.launcher.auth.ConnexionImpossible;
+import fr.nylerp.launcher.auth.FenetreNavigateur;
 import fr.nylerp.launcher.auth.MicrosoftAuth;
 import fr.nylerp.launcher.auth.OfflineAuth;
+import fr.nylerp.launcher.auth.PageIntegree;
+import fr.nylerp.launcher.fond.Fond;
 import fr.nylerp.launcher.ui.compte.Ajuste;
 import fr.nylerp.launcher.ui.compte.CarteChoix;
+import fr.nylerp.launcher.ui.compte.EtapeNavigateur;
 import fr.nylerp.launcher.ui.compte.FondCiel;
 import fr.nylerp.launcher.ui.compte.VerifPseudo;
 import fr.nylerp.launcher.ui.kit.CarteVerre;
@@ -30,6 +37,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.SVGPath;
 import javafx.util.Duration;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 /**
@@ -38,7 +46,10 @@ import java.util.function.Consumer;
  * d'autre à lire (owner, 16/10 : « simplifie au max, on doit avoir tout de suite envie de passer à
  * la suite »).
  * <ul>
- *   <li>Microsoft → la connexion embarquée de toujours ({@link MicrosoftAuth#loginWithWebview()}) ;</li>
+ *   <li>Microsoft → la page intégrée ({@link MicrosoftAuth#loginWithWebview()}) ; sur un PC où elle est déjà tombée, une
+ *       fenêtre d'Edge ou de Chrome ({@link FenetreNavigateur}), à défaut le code ;</li>
+ *   <li>« Se connecter avec mon navigateur », sous la carte et toujours là → un code dans le navigateur habituel
+ *       ({@link ConnexionCode}) ; si Microsoft le refuse à ce compte, la fenêtre ;</li>
  *   <li>crack → étape « Ton pseudo » : validation {@link OfflineAuth#login(String)} comme avant, puis
  *       vérification que le pseudo n'est pas celui d'un compte acheté (NyleAuth l'imposerait en
  *       premium et refuserait le joueur).</li>
@@ -54,6 +65,9 @@ public class LoginView extends StackPane {
     private final StackPane etapes = new StackPane();
     private final HBox etapeChoix;
     private final VBox etapeCrack;
+    private final EtapeNavigateur etapeNavigateur = new EtapeNavigateur(this::abandonner);
+    /** La connexion Microsoft attendue, quel que soit le chemin ; {@code null} au repos. */
+    private CompletableFuture<Account> enCours;
     private final CarteChoix carteMicrosoft;
     private final CarteChoix carteCrack;
     private final TextField champPseudo = new TextField();
@@ -85,17 +99,26 @@ public class LoginView extends StackPane {
 
         carteCrack = new CarteChoix(silhouette(Jetons.rem(2.3)), "Je joue en crack", "Gratuit, juste un pseudo");
         carteCrack.setId("carte-crack");
-        carteCrack.setSurChoix(() -> montrer(true));
 
-        etapeChoix = new HBox(Jetons.rem(1.8), carteMicrosoft, carteCrack);
-        etapeChoix.setAlignment(Pos.CENTER);
+        Button parNavigateur = new Button("Se connecter avec mon navigateur");
+        parNavigateur.getStyleClass().addAll("kit-capsule", "kit-capsule-lien");
+        parNavigateur.setId("lien-navigateur");
+        parNavigateur.setOnAction(e -> connexionParCode());
+
+        etapeChoix = new HBox(Jetons.rem(1.8), new VBox(Jetons.rem(0.7), carteMicrosoft, parNavigateur), carteCrack);
+        ((VBox) etapeChoix.getChildren().get(0)).setAlignment(Pos.TOP_CENTER);
+        etapeChoix.setAlignment(Pos.TOP_CENTER);
         etapeChoix.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
 
         etapeCrack = construireEtapeCrack();
-        etapeCrack.setVisible(false);
-        etapeCrack.setManaged(false);
+        carteCrack.setSurChoix(() -> montrer(etapeCrack));
+        for (Region cachee : new Region[]{etapeCrack, etapeNavigateur}) {
+            cachee.setVisible(false);
+            cachee.setManaged(false);
+        }
 
-        etapes.getChildren().addAll(etapeChoix, etapeCrack);
+        etapes.getChildren().addAll(etapeChoix, etapeCrack, etapeNavigateur);
+        sceneProperty().addListener((o, avant, scene) -> { if (scene == null) arreter(); });      // un autre écran a pris la place
         VBox colonne = new VBox(Jetons.rem(1.8), titre, etapes);
         colonne.setAlignment(Pos.CENTER);
 
@@ -122,7 +145,7 @@ public class LoginView extends StackPane {
         }
 
         int i = 0;
-        for (Node n : new Node[]{titre, carteMicrosoft, carteCrack}) Animations.enter(n, Duration.millis(80 + (i++) * 70));
+        for (Node n : new Node[]{titre, carteMicrosoft, carteCrack, parNavigateur}) Animations.enter(n, Duration.millis(80 + (i++) * 70));
     }
 
     // ── étape « Ton pseudo » ──────────────────────────────────────────────────────────────────────
@@ -160,7 +183,7 @@ public class LoginView extends StackPane {
         retour.getStyleClass().add("kit-lien");
         retour.setStyle("-fx-background-color: transparent; -fx-padding: 0; -fx-font-size: " + px(Jetons.rem(0.7)) + ";");
         retour.setId("retour-choix");
-        retour.setOnAction(e -> montrer(false));
+        retour.setOnAction(e -> montrer(etapeChoix));
 
         VBox contenu = new VBox(Jetons.rem(0.7), t, champPseudo, message, validerCrack, securite, retour);
         contenu.setAlignment(Pos.CENTER);
@@ -174,37 +197,96 @@ public class LoginView extends StackPane {
         return etape;
     }
 
-    // ── Microsoft : flux de toujours, inchangé ────────────────────────────────────────────────────
+    // ── Microsoft ─────────────────────────────────────────────────────────────────────────────────
 
     private void connexionMicrosoft() {
+        if (PageIntegree.enPanne()) { connexionParFenetre(""); return; }
+        montrer(etapeChoix);
         carteMicrosoft.setOccupe(true, "Connexion…");
         carteCrack.setDisable(true);
+        suivre(MicrosoftAuth.loginWithWebview());
+    }
 
-        // Fenêtre de connexion Microsoft EMBARQUÉE (WebView OpenAuth) : l'utilisateur se
-        // connecte entièrement dans la fenêtre (login + 2FA + compte famille gérés nativement
-        // par la page Microsoft), et le launcher récupère le token via le redirect desktop
-        // legacy — pas d'Azure, pas de device-code (qui échouait en invalid_grant pour les
-        // comptes 2FA/famille). C'est le flux standard de MultiMC / Prism / HMCL.
-        MicrosoftAuth.loginWithWebview().whenComplete((acc, err) -> Platform.runLater(() -> {
-            carteMicrosoft.setOccupe(false, null);
-            carteCrack.setDisable(false);
-            if (err != null) {
-                Throwable c = err.getCause() != null ? err.getCause() : err;
-                String m = c.getMessage() != null ? c.getMessage() : c.toString();
-                // L'utilisateur a simplement fermé la fenêtre = annulation, pas une erreur.
-                String low = m == null ? "" : m.toLowerCase();
-                if (low.contains("closed") || low.contains("cancel") || low.contains("annul")
-                        || low.contains("user closed") || low.contains("aborted")) {
-                    return;
-                }
-                // Explication CLAIRE (cause probable + étapes concrètes) au lieu du message HTTP brut.
-                var explained = fr.nylerp.launcher.auth.AuthErrorExplainer.explain(m);
-                NyleErrorDialog.show(explained.title(), explained.message(),
-                        explained.steps(), explained.technical());
+    /** La page de Microsoft dans une fenêtre d'Edge ou de Chrome ; sans eux, le code. {@code pourquoi} : une phrase, ou rien. */
+    private void connexionParFenetre(String pourquoi) {
+        if (!FenetreNavigateur.disponible()) { connexionParCode(); return; }
+        etapeNavigateur.dire("Compte Microsoft", pourquoi + "Connecte-toi dans la fenêtre qui s'ouvre. Elle se fermera toute seule.")
+                .attente().autre("Passer par mon navigateur", this::connexionParCode);
+        montrer(etapeNavigateur);
+        suivre(FenetreNavigateur.ouvrir());
+    }
+
+    private void connexionParCode() {
+        etapeNavigateur.dire("Dans ton navigateur", "On prépare la page de Microsoft.").attente();
+        montrer(etapeNavigateur);
+        CompletableFuture<?>[] celleCi = new CompletableFuture<?>[1];
+        CompletableFuture<Account> attente = ConnexionCode.ouvrir(code -> Platform.runLater(() -> {
+            if (enCours != celleCi[0]) return;
+            etapeNavigateur.dire("Dans ton navigateur", "Vérifie que la page de Microsoft montre bien ce code, accepte, puis connecte-toi.")
+                    .code(code.signes()).bouton("Rouvrir la page", () -> etapeNavigateur.ouvrir(code.page())).attente();
+            etapeNavigateur.ouvrir(code.page());
+        }));
+        celleCi[0] = attente;
+        suivre(attente);
+    }
+
+    /** Attend la fin d'une connexion et en tire la suite. Une nouvelle connexion abandonne la précédente. */
+    private void suivre(CompletableFuture<Account> connexion) {
+        CompletableFuture<Account> avant = enCours;
+        enCours = connexion;
+        if (avant != null) avant.cancel(true);
+        connexion.whenComplete((compte, erreur) -> Platform.runLater(() -> {
+            if (enCours != connexion) return;                     // le joueur a pris un autre chemin
+            enCours = null;
+            rendreLesCartes();
+            if (erreur == null) {
+                Fond.afficher(null);                              // il est peut-être encore dans son navigateur
+                onAuthenticated.accept(compte);
             } else {
-                onAuthenticated.accept(acc);
+                echec(ConnexionImpossible.de(erreur));
             }
         }));
+    }
+
+    private void echec(ConnexionImpossible e) {
+        switch (e.motif) {
+            case ANNULEE -> montrer(etapeChoix);
+            case PAGE_EN_PANNE -> connexionParFenetre("La page ne s'ouvre pas ici, on passe par une autre fenêtre. ");
+            case SANS_FENETRE -> connexionParCode();
+            case CODE_EXPIRE -> etapeNavigateur.dire("Dans ton navigateur", "Ce code n'est plus valable.")
+                    .bouton("Avoir un nouveau code", this::connexionParCode);
+            case REFUSEE -> etapeNavigateur.dire("Compte Microsoft", "Tu as répondu non à Microsoft. Si ce n'était pas voulu, recommence.")
+                    .bouton("Recommencer", this::connexionMicrosoft);
+            case COMPTE_SANS_CODE -> {
+                String pourquoi = "Ton compte n'accepte pas le code, mais tu peux te connecter autrement. ";
+                if (FenetreNavigateur.disponible()) connexionParFenetre(pourquoi);
+                else if (!PageIntegree.enPanne()) connexionMicrosoft();
+                else etapeNavigateur.dire("Compte Microsoft", pourquoi + "Installe Google Chrome ou Microsoft Edge, puis relance le launcher.");
+            }
+            case ERREUR -> {
+                montrer(etapeChoix);
+                var explication = AuthErrorExplainer.explain(e.getMessage());
+                NyleErrorDialog.show(explication.title(), explication.message(), explication.steps(), explication.technical());
+            }
+        }
+    }
+
+    private void abandonner() {
+        arreter();
+        montrer(etapeChoix);
+    }
+
+    private void arreter() {
+        CompletableFuture<Account> avant = enCours;
+        enCours = null;
+        if (avant != null) avant.cancel(true);
+        etapeNavigateur.arreter();
+        rendreLesCartes();
+    }
+
+    private void rendreLesCartes() {
+        carteMicrosoft.setOccupe(false, null);
+        carteCrack.setDisable(false);
     }
 
     // ── crack ─────────────────────────────────────────────────────────────────────────────────────
@@ -245,14 +327,13 @@ public class LoginView extends StackPane {
         message.setManaged(false);
     }
 
-    /** Bascule entre les deux cartes et l'étape « Ton pseudo », en fondu glissé. */
-    private void montrer(boolean crack) {
-        Region entrant = crack ? etapeCrack : etapeChoix;
-        Region sortant = crack ? etapeChoix : etapeCrack;
-        sortant.setVisible(false);
-        sortant.setManaged(false);
-        entrant.setManaged(true);
-        entrant.setVisible(true);
+    /** Passe à une étape (les deux cartes, « Ton pseudo », le navigateur), en fondu glissé. */
+    private void montrer(Region entrant) {
+        if (entrant.isVisible()) return;
+        for (Node etape : etapes.getChildren()) {
+            etape.setVisible(etape == entrant);
+            etape.setManaged(etape == entrant);
+        }
         entrant.setOpacity(0);
         entrant.setTranslateY(Jetons.rem(0.6));
         FadeTransition f = new FadeTransition(Duration.millis(260), entrant);
@@ -261,7 +342,7 @@ public class LoginView extends StackPane {
         t.setToY(0);
         t.setInterpolator(Jetons.SORTIE);
         new ParallelTransition(f, t).play();
-        if (crack) Platform.runLater(champPseudo::requestFocus);
+        if (entrant == etapeCrack) Platform.runLater(champPseudo::requestFocus);
         else cacherMessage();
     }
 
