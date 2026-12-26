@@ -21,8 +21,11 @@ import java.nio.file.*;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 /**
@@ -53,17 +56,26 @@ public final class CrashReporter {
         "https://github.com/NYL3E/NyleLauncher/issues/new?title=%s&body=%s&labels=crash-report,from-launcher";
 
     private static volatile Path crashDir;
+    private static volatile BiConsumer<Thread, Throwable> temoin;
+    private static final Set<String> DEJA_ECRITES = ConcurrentHashMap.newKeySet();
 
     /** Install the global handler. Call once at app startup. */
     public static void install() {
         try {
             crashDir = resolveCrashDir();
             Files.createDirectories(crashDir);
-            Thread.setDefaultUncaughtExceptionHandler((t, e) -> writeCrash(t, e));
+            Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+                writeCrash(t, e);
+                BiConsumer<Thread, Throwable> averti = temoin;
+                if (averti != null) averti.accept(t, e);
+            });
         } catch (Exception ex) {
             LOG.warn("[CrashReporter] install failed: {}", ex.toString());
         }
     }
+
+    /** {@code averti} apprend chaque erreur non rattrapée, une fois écrite, pour ne pas attendre ce qui ne viendra plus ; {@code null} : personne. */
+    public static void prevenir(BiConsumer<Thread, Throwable> averti) { temoin = averti; }
 
     private static Path resolveCrashDir() {
         String os = System.getProperty("os.name", "").toLowerCase();
@@ -90,18 +102,25 @@ public final class CrashReporter {
             sb.append("java=").append(System.getProperty("java.version")).append('\n');
             sb.append("thread=").append(t.getName()).append('\n');
             sb.append("---\n");
-            try (StringWriter sw = new StringWriter(); PrintWriter pw = new PrintWriter(sw)) {
-                e.printStackTrace(pw);
-                sb.append(sw);
-            }
+            sb.append(pile(e));
             String body = scrub(sb.toString());
             Files.writeString(file, body, StandardOpenOption.CREATE_NEW);
-            LOG.error("[CrashReporter] wrote {}", file);
+            // Le contenu aussi dans launcher.log : c'est le fichier que les joueurs envoient, et le rapport, lui, s'efface une
+            // fois lu. En entier la première fois seulement : une erreur à chaque image chasserait tout le reste du journal.
+            boolean neuve = DEJA_ECRITES.add(e.getClass() + "@" + (e.getStackTrace().length > 0 ? e.getStackTrace()[0] : ""));
+            LOG.error("[CrashReporter] wrote {}{}", file, neuve ? "\n" + body : " (même erreur que plus haut)");
         } catch (Throwable t2) {
             // crash-while-handling-crash — last resort, write to stderr
             System.err.println("[CrashReporter] meta-failure: " + t2);
             e.printStackTrace();
         }
+    }
+
+    /** La pile d'une erreur, nettoyée : tout ce qui en va dans un rapport ou dans launcher.log passe par ici. */
+    public static String pile(Throwable e) {
+        StringWriter sw = new StringWriter();
+        e.printStackTrace(new PrintWriter(sw));
+        return scrub(sw.toString());
     }
 
     /**
@@ -116,6 +135,10 @@ public final class CrashReporter {
             .replaceAll("(?i)bearer\\s+[A-Za-z0-9._\\-]+", "Bearer <redacted>")
             .replaceAll("[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}",
                 "<uuid-redacted>")
+            // une bibliothèque introuvable étale la liste des programmes du PC : la phrase suffit
+            .replaceAll("(java\\.library\\.path): [^\\r\\n]*", "$1")
+            // le nom de session, présent dans tous les chemins du PC
+            .replaceAll("(?i)([\\\\/](?:Users|home)[\\\\/])[^\\\\/;:\"'\\r\\n]+", "$1<nom>")
             // IPv4
             .replaceAll("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b", "<ip-redacted>");
     }
