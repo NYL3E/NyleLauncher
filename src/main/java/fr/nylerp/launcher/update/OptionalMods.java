@@ -70,26 +70,7 @@ public final class OptionalMods {
                 "https://cdn.modrinth.com/data/GcWjdA9I/versions/C99LEy6r/malilib-fabric-1.21-0.21.10.jar",
                 "9f70b4605ea23f8c8b519622a6cbdcac6c8934c70bab3b8ea2d5da071a37e71ff74406d2e154c5ba4ebc7772d76e97ae94f5760e71632bd8a11d23ae8ae9a111",
                 () -> Settings.get().optionalLitematica),
-            // Distant Horizons 2.4.5-b — dropped back from the 3.0.3-b branch
-            // we previously shipped (2026-05-12 freeze investigation). On
-            // 3.0.3-b, terrain shader binds + buffer uploads were producing
-            // 1+ second hitches when not paired with Iris (16.6 s of stalls
-            // measured across 3 player sessions). 2.4.5-b is the consensus
-            // stable branch on 1.21.1 — ~6 months of bug-fix iteration and
-            // smaller (~24 MB vs ~29 MB), with the same LOD feature set the
-            // player actually cares about. Auto-coupled to Iris (see below):
-            // toggling DH on forces Iris on too, because without Iris DH's
-            // shader pipeline still hits the legacy bind paths that stutter.
-            new Entry(
-                "DistantHorizons-2.4.5-b-1.21.1-fabric-neoforge.jar",
-                "https://cdn.modrinth.com/data/uCdwusMi/versions/bLPLghy9/DistantHorizons-2.4.5-b-1.21.1-fabric-neoforge.jar",
-                "6ee8b04af858450eac2e0fe6c3a6cb09dfc0f9c1691fb0f76f79bbc73e08e5dca6f18257294ba647b1520d4fb2110bbbb085830e536c8f4638995c75f66fe1eb",
-                // JAMAIS sur macOS : DH rend ses LOD via un GLProxy sur le chemin OpenGL-4.1-sur-Metal
-                // d'Apple (pas de Buffer Storage, upload "DATA" lent) → le render thread gèle 1,5-2 s/frame
-                // puis freeze dur (cf crash Apple M5). Même la config safe (instanced/generic off, dist 96)
-                // gèle. On force DH OFF sur Mac : non installé, et le jar existant est supprimé au sync
-                // (applyOne supprime quand wanted=false). Iris n'est PAS touché (son entry reste OR'd).
-                () -> Settings.get().optionalDistantHorizons && !isMac()),
+            // Distant Horizons n'est plus ici : toujours sa dernière version, voir DistantHorizonsDernier (27/12/2026).
             // Iris 1.8.8 — back as an optional after the 2026-05-11 removal.
             // Re-introduced 2026-05-12 because Distant Horizons depends on it
             // for a stutter-free render path. Iris alone (no DH) is fine too,
@@ -200,12 +181,6 @@ public final class OptionalMods {
      *  and the optional registry no longer knows about. */
     private static final List<String> DEPRECATED_FILENAMES = List.of(
             "bobby-5.2.4+mc1.21.jar",
-            // DH 3.0.3-b — replaced 2026-05-12 by the 2.4.5-b consensus stable
-            // (without-Iris pipeline on 3.0.3 was producing 1+ second hitches).
-            // Any client that previously toggled DH on under the 3.0.3 entry
-            // is auto-purged here; OptionalMods.applyAll() then installs the
-            // 2.4.5 filename listed in ENTRIES.
-            "DistantHorizons-3.0.3-b-1.21.1-fabric-neoforge.jar",
             // 3D Skin Layers — retiré définitivement le 2026-06-08. Tout client qui
             // l'avait activé via l'ancien toggle voit le jar auto-purgé au prochain
             // lancement (applyAll() supprime ces filenames inconditionnellement).
@@ -270,6 +245,12 @@ public final class OptionalMods {
         // Fichiers du pack refusés par le joueur (Nvidium) : déjà retirés par la synchronisation,
         // repris ici pour « Lancer quand même » après une synchronisation échouée.
         retirerRefuses(modsDir, mode);
+        // JAMAIS sur macOS : DH rend ses LOD via un GLProxy sur le chemin OpenGL-4.1-sur-Metal d'Apple (pas de Buffer Storage,
+        // upload "DATA" lent) → le render thread gèle 1,5-2 s/frame puis freeze dur (cf crash Apple M5), même réglages au plus bas.
+        // Ni dans les mini-jeux : un pack fait pour la vitesse, et des parties où tout le monde joue avec le même jeu.
+        if (mode != ModeDeJeu.MINIJEUX) {
+            DistantHorizonsDernier.appliquer(modsDir, Settings.get().optionalDistantHorizons && !isMac());
+        }
         for (Entry e : ENTRIES) {
             if (!e.appliesTo(mode)) continue;   // hors de son mode : ni installé, ni supprimé
             try {

@@ -68,7 +68,7 @@ class OptionalModsModeTest {
     @Test
     void entreesHistoriques_tousModes() {
         for (String nom : new String[]{IRIS, "punchy-2.6.2-fabric-1.21.1.jar",
-                "litematica-fabric-1.21-0.19.60.jar", "DistantHorizons-2.4.5-b-1.21.1-fabric-neoforge.jar"}) {
+                "litematica-fabric-1.21-0.19.60.jar"}) {
             assertTrue(entree(nom).appliesTo(ModeDeJeu.NYLERP), nom);
             assertTrue(entree(nom).appliesTo(ModeDeJeu.POKENYLE), nom);
         }

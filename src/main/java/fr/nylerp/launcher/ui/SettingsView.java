@@ -672,7 +672,7 @@ public class SettingsView extends BorderPane {
         HBox dhRow = optionalModRow(
                 "Distant Horizons",
                 dhMac ? "Indisponible sur Mac : le rendu OpenGL/Metal d'Apple fige le jeu (PC uniquement)."
-                      : "Affiche les chunks éloignés en LOD. Active Iris automatiquement (requis pour le rendu fluide). ~1 GB de RAM en plus.",
+                      : "Affiche le terrain très loin devant toi. Toujours à la dernière version. Active Iris automatiquement (requis pour le rendu fluide). ~1 GB de RAM en plus.",
                 Settings.get().optionalDistantHorizons && !dhMac,
                 v -> { Settings.get().optionalDistantHorizons = v; Settings.get().save(); },
                 dhMac);
