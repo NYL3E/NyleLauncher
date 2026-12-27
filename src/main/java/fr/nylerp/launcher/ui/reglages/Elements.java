@@ -107,6 +107,20 @@ public final class Elements {
         return h;
     }
 
+    /** La même ligne avec un avertissement rouge sous l'explication : un choix qui peut faire planter le jeu (Punchy!, 27/12/2026). */
+    public static HBox ligneAvertie(String titre, String explication, String avertissement, Node controle) {
+        HBox h = ligne(titre, explication, controle, false);
+        Label l = texteLigne(avertissement);
+        l.setFont(Polices.gras(Jetons.rem(0.7)));
+        l.setTextFill(javafx.scene.paint.Color.web("#c33b3b"));
+        l.getStyleClass().add("reglages-avertissement");
+        l.setMinHeight(Region.USE_PREF_SIZE);
+        l.setMaxWidth(Double.MAX_VALUE);
+        VBox.setMargin(l, new Insets(Jetons.rem(0.35), 0, 0, 0));
+        ((VBox) h.getChildren().get(0)).getChildren().add(l);
+        return h;
+    }
+
     /**
      * Interrupteur du kit relié à un réglage. Désactivé : il montre l'état imposé tel quel (Distant
      * Horizons coupé sur Mac, Iris activé sur pokényle) et n'appelle jamais {@code onChange}.

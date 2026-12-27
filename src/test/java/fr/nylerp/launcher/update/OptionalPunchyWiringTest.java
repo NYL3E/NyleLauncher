@@ -197,8 +197,11 @@ class OptionalPunchyWiringTest {
                 "source SettingsView.java introuvable depuis " + Path.of("").toAbsolutePath());
         String code = Files.readString(src);
 
-        assertTrue(code.contains("HBox punchyRow = optionalModRow("),
-                "La ligne d'UI Punchy n'est pas construite dans SettingsView");
+        int ligne = code.indexOf("HBox punchyRow = Elements.ligneAvertie(");
+        assertTrue(ligne >= 0, "La ligne d'UI Punchy n'est pas construite dans SettingsView, ou a perdu son avertissement rouge");
+        String bloc = code.substring(ligne, code.indexOf(";", code.indexOf("optionalPunchy = v", ligne)));
+        assertTrue(bloc.contains("planter") && bloc.contains("RAM"),
+                "L'avertissement de Punchy doit dire qu'il peut faire planter le jeu et remplir la RAM (owner, 27/12/2026)");
 
         // La VBox de modsSection() est celle qui liste litematicaRow : c'est la seule de la classe.
         String vbox = code.lines()

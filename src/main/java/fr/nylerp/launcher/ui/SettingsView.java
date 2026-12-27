@@ -677,11 +677,13 @@ public class SettingsView extends BorderPane {
                 v -> { Settings.get().optionalDistantHorizons = v; Settings.get().save(); },
                 dhMac);
 
-        HBox punchyRow = optionalModRow(
+        // 27/12/2026 : relevé chez un joueur qui plantait, la mémoire montait de 2 Go à chaque téléportation avec Punchy, plus du tout sans.
+        HBox punchyRow = Elements.ligneAvertie(
                 "Punchy! (animations)",
-                "Tes mains deviennent visibles avec l'objet tenu, et les coups, les déplacements et les interactions sont animés. Purement visuel : ni les dégâts ni le recul ne changent. Réglable en jeu.",
-                Settings.get().optionalPunchy,
-                v -> { Settings.get().optionalPunchy = v; Settings.get().save(); });
+                "Tes mains deviennent visibles avec l'objet tenu, et les coups, les déplacements et les interactions sont animés. Purement visuel : ni les dégâts ni le recul ne changent.",
+                "Dangereux à activer : ce mod peut faire planter ton jeu. Il remplit la mémoire (RAM) de ton PC à chaque téléportation, sans jamais la rendre. "
+                        + "Si ton jeu plante ou ralentit, coupe-le.",
+                Elements.interrupteur(Settings.get().optionalPunchy, v -> { Settings.get().optionalPunchy = v; Settings.get().save(); }, false));
 
         java.util.List<javafx.scene.Node> lignes = new java.util.ArrayList<>(
                 java.util.List.of(litematicaRow, irisRow, dhRow, punchyRow));
