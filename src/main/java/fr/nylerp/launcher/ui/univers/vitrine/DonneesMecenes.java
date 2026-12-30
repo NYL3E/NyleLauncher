@@ -58,11 +58,11 @@ public final class DonneesMecenes {
 
     private DonneesMecenes() {}
 
-    /** Lance la lecture (fil de fond) ; le futur rend null si rien ne doit s'afficher. */
-    public static CompletableFuture<Resultat> charger(Path dossier) {
+    /** Lance la lecture (fil de fond) ; le futur rend null si rien ne doit s'afficher. {@code connue} : la planche déjà composée sous cette clé, ou null. */
+    public static CompletableFuture<Resultat> charger(Path dossier, java.util.function.Function<String, Entree> connue) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                return lire(dossier);
+                return lire(dossier, connue);
             } catch (Throwable t) {
                 System.err.println("[Vitrine] " + t);
                 return null;
@@ -70,7 +70,7 @@ public final class DonneesMecenes {
         }, FIL);
     }
 
-    private static Resultat lire(Path dossier) throws Exception {
+    private static Resultat lire(Path dossier, java.util.function.Function<String, Entree> connue) throws Exception {
         Files.createDirectories(dossier.resolve("p"));
         JsonObject dons = json(SITE + "/api/dons");
         if (dons == null || !dons.has("podium")) return null;                        // le site ne répond pas : rien
@@ -107,13 +107,17 @@ public final class DonneesMecenes {
                 peau = fichier(dossier, d.get("fichier").getAsString(), d.get("sha256").getAsString());
             }
             if (peau == null) continue;
-            javafx.scene.image.Image im = composer(planche, ci, ce, peau);
+            // la même planche, les mêmes couches, la même peau : rien à recomposer
+            String cle = f.sha256Png + "|" + co.getAsJsonObject("int").getAsJsonObject("png").get("sha256").getAsString() + "|"
+                    + co.getAsJsonObject("ext").getAsJsonObject("png").get("sha256").getAsString() + "|" + peau.getFileName();
+            Entree deja = connue.apply(cle);
+            javafx.scene.image.Image im = deja != null ? deja.image() : composer(planche, ci, ce, peau);
             if (im == null) continue;
             int n = f.principal.n() + (f.arret == null ? 0 : f.arret.n()) + (f.pause == null ? 0 : f.pause.n()) + (f.depart == null ? 0 : f.depart.n()) + (f.demitour == null ? 0 : f.demitour.n());
-            int[][] boites = boitesDe(im, f, n);
+            int[][] boites = deja != null && deja.boites().length == n ? deja.boites() : boitesDe(im, f, n);
             String nom = v.has("nom") ? v.get("nom").getAsString() : esp, mode = v.has("mode") ? v.get("mode").getAsString() : "cote";
             out.add(new Entree(p.get("rang").getAsInt(), p.get("pseudo").getAsString(), f, planche, im, boites, nom, mode, shiny,
-                    f.fichierPng + "|" + modele + "|" + peau.getFileName()));
+                    cle));
         }
         if (out.isEmpty()) return null;
         JsonObject ap = cat.getAsJsonObject("avant_plan").getAsJsonObject("fond");

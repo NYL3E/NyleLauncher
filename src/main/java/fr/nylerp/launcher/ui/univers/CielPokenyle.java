@@ -289,12 +289,16 @@ public final class CielPokenyle extends Canvas {
         if (duree >= 3.0) {
             ipsMesurees = imagesMesurees / duree;
             System.out.printf("[Ciel] %.1f images/s mesurées%n", ipsMesurees);
-            if (ipsMesurees < SEUIL_IPS) {
-                arreter();
-                effacer();
-                repli.set(true);
-            }
+            if (ipsMesurees < SEUIL_IPS) replier();
         }
+    }
+
+    /** Éteint le ciel pour la session et rend sa mémoire : l'écran garde le fond fixe. */
+    public void replier() {
+        arreter();
+        effacer();
+        atlas.clear();
+        repli.set(true);
     }
 
     private void effacer() {

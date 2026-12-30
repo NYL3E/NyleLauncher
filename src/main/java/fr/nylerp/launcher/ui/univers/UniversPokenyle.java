@@ -132,6 +132,7 @@ public final class UniversPokenyle extends StackPane {
         vitrine.translateYProperty().bind(ciel.parallaxeYProperty().multiply(-4 * echelle));
         StackPane.setAlignment(vitrine, Pos.BOTTOM_LEFT);
         ciel.repliProperty().addListener((o, a, b) -> { if (b) vitrine.eteindre(); });
+        fr.nylerp.launcher.util.GardeMemoire.surveiller(() -> Platform.runLater(ciel::replier));   // mémoire presque pleine : le décor cède, le launcher reste utilisable
 
         // voile clair à gauche : le texte reste lisible sur les nuages
         Region voile = new Region();

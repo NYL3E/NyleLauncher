@@ -46,8 +46,9 @@ import java.util.function.Consumer;
  * d'autre à lire (owner, 16/10 : « simplifie au max, on doit avoir tout de suite envie de passer à
  * la suite »).
  * <ul>
- *   <li>Microsoft → la page intégrée ({@link MicrosoftAuth#loginWithWebview()}) ; sur un PC où elle est déjà tombée, une
- *       fenêtre d'Edge ou de Chrome ({@link FenetreNavigateur}), à défaut le code ;</li>
+ *   <li>Microsoft → une fenêtre d'Edge ou de Chrome ({@link FenetreNavigateur}), qui tourne hors du launcher et ne peut donc
+ *       pas le figer (30/12/2026 : la page intégrée emportait encore le launcher de certains joueurs) ; sans navigateur
+ *       utilisable seulement, la page intégrée ({@link MicrosoftAuth#loginWithWebview()}), puis le code ;</li>
  *   <li>« Se connecter avec mon navigateur », sous la carte et toujours là → un code dans le navigateur habituel
  *       ({@link ConnexionCode}) ; si Microsoft le refuse à ce compte, la fenêtre ;</li>
  *   <li>crack → étape « Ton pseudo » : validation {@link OfflineAuth#login(String)} comme avant, puis
@@ -200,7 +201,7 @@ public class LoginView extends StackPane {
     // ── Microsoft ─────────────────────────────────────────────────────────────────────────────────
 
     private void connexionMicrosoft() {
-        if (PageIntegree.enPanne()) { connexionParFenetre(""); return; }
+        if (FenetreNavigateur.disponible() || PageIntegree.enPanne()) { connexionParFenetre(""); return; }
         montrer(etapeChoix);
         carteMicrosoft.setOccupe(true, "Connexion…");
         carteCrack.setDisable(true);

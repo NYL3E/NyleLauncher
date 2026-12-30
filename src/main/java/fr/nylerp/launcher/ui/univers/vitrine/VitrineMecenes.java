@@ -67,7 +67,8 @@ public final class VitrineMecenes extends Canvas {
     private final RadialGradient ombre;
     // ── survol (v2) ──
     public static final String LIEN = "https://pokerayou.academy/dons/";
-    private final Map<LoiVitrine.Mecene, DonneesMecenes.Entree> infos = new java.util.IdentityHashMap<>();
+    /** Les planches de la dernière réponse, par clé : les seules gardées, et reprises tant qu'elles n'ont pas changé. */
+    private volatile Map<String, DonneesMecenes.Entree> planches = Map.of();
     private final LoiVitrine.Mecene[] vusM = new LoiVitrine.Mecene[4];
     private final double[][] vusB = new double[4][4];
     private int nVus;
@@ -130,10 +131,11 @@ public final class VitrineMecenes extends Canvas {
 
     private void lire() {
         if (eteinte) return;
-        DonneesMecenes.charger(AppPaths.rootDir().resolve("vitrine")).thenAccept(r -> { if (r != null) Platform.runLater(() -> appliquer(r)); });
+        DonneesMecenes.charger(AppPaths.rootDir().resolve("vitrine"), planches::get).thenAccept(r -> { if (r != null) Platform.runLater(() -> appliquer(r)); });
     }
 
-    /** Une réponse fraîche : la liste des mécènes est remplacée ; une planche déjà décodée est reprise telle quelle. */
+    /** Une réponse fraîche : la liste des mécènes est remplacée ; une planche déjà composée est reprise telle quelle (voir {@link DonneesMecenes}).
+     *  Une planche pèse une quinzaine de Mo : rien d'autre que la liste et le passage en cours ne doit la retenir. */
     private void appliquer(DonneesMecenes.Resultat r) {
         boiteAvant = r.boiteAvantPlan();
         if (police == null && r.police() != null) {
@@ -141,10 +143,14 @@ public final class VitrineMecenes extends Canvas {
             if (!pi.isError()) { police = pi; etiquettes.clear(); }
         }
         choreo.echelle = r.echelle();                                   // la taille des Pokémon, réglée par le site
-        List<LoiVitrine.Mecene> anciens = new ArrayList<>(prets);
-        prets.clear();
-        programme.fixer(prets);
-        Runnable suite = () -> { for (DonneesMecenes.Entree e : r.mecenes()) charger(e, anciens); };
+        Map<String, DonneesMecenes.Entree> gardees = new HashMap<>();
+        for (DonneesMecenes.Entree e : r.mecenes()) gardees.put(e.cle(), e);
+        planches = gardees;
+        Runnable suite = () -> {
+            prets.clear();
+            for (DonneesMecenes.Entree e : r.mecenes()) prets.add(new LoiVitrine.Mecene(e.rang(), e.pseudo(), e.fiche(), e.image(), e));
+            programme.fixer(prets);
+        };
         if (avantPlan != null) suite.run();
         else {
             Image ap = new Image(r.avantPlan().toUri().toString(), 0, 0, true, true, true);
@@ -152,18 +158,7 @@ public final class VitrineMecenes extends Canvas {
         }
     }
 
-    private void charger(DonneesMecenes.Entree e, List<LoiVitrine.Mecene> anciens) {
-        // la planche est déjà COMPOSÉE avec la peau (fil de fond, DonneesMecenes) : rien à attendre
-        LoiVitrine.Mecene m = new LoiVitrine.Mecene(e.rang(), e.pseudo(), e.fiche(), e.image());
-        infos.put(m, e);
-        ajouter(m);
-    }
-
-    private void ajouter(LoiVitrine.Mecene m) {
-        prets.removeIf(x -> { if (x.rang == m.rang && x != m) { infos.remove(x); return true; } return false; });
-        prets.add(m);
-        programme.fixer(prets);
-    }
+    private static DonneesMecenes.Entree detail(LoiVitrine.Mecene m) { return (DonneesMecenes.Entree) m.detail; }
 
     private static void quandPrete(Image im, Runnable apres) {
         Runnable v = () -> { if (!im.isError()) apres.run(); };
@@ -190,7 +185,15 @@ public final class VitrineMecenes extends Canvas {
     }
 
     /** Le ciel s'est éteint faute de fluidité : la vitrine aussi, pour la session. */
-    public void eteindre() { eteinte = true; arreter(); effacer(); }
+    public void eteindre() {
+        eteinte = true;
+        arreter();
+        effacer();
+        planches = Map.of();
+        prets.clear();
+        java.util.Arrays.fill(vusM, null);
+        if (programme != null) programme.fixer(prets);
+    }
 
     private void effacer() { gc.clearRect(0, 0, getWidth(), getHeight()); }
 
@@ -239,7 +242,7 @@ public final class VitrineMecenes extends Canvas {
             if (e.sol) {
                 marcheur = true;
                 // OMBRE PORTÉE (v2) : de la largeur réelle de l'image (boîte opaque), au pied, sur la pente, à l'opposé du soleil
-                DonneesMecenes.Entree en0 = infos.get(e.mecene);
+                DonneesMecenes.Entree en0 = detail(e.mecene);
                 int[] b0 = en0 == null || en0.boites() == null || e.image >= en0.boites().length ? null : en0.boites()[e.image];
                 double lw = b0 != null ? (b0[2] - b0[0]) * s : F.hauteurAffichee * k * 0.8, cx0 = b0 != null ? ((b0[0] + b0[2]) / 2.0 - F.ancreX) * s * e.dir : 0;
                 double rx = lw * ombreLargeur * 0.5, ry = Math.max(2, rx * ombreHauteur), ox0 = X + cx0 + rx * ombreDecalage;
@@ -258,7 +261,7 @@ public final class VitrineMecenes extends Canvas {
                     -F.ancreX, -F.ancreY, F.largeurCellule, F.hauteurCellule);
             gc.restore();
             // boîte réelle (pixels opaques) de cette image : la zone de survol, sans allocation
-            DonneesMecenes.Entree inf = infos.get(e.mecene);
+            DonneesMecenes.Entree inf = detail(e.mecene);
             int[] bb = inf == null || inf.boites() == null || e.image >= inf.boites().length ? null : inf.boites()[e.image];
             if (bb != null && nVus < vusM.length) {
                 double xa = (bb[0] - F.ancreX) * s * e.dir, xb = (bb[2] - F.ancreX) * s * e.dir;
@@ -267,6 +270,7 @@ public final class VitrineMecenes extends Canvas {
                 v[0] = X + Math.min(xa, xb); v[1] = Y + (bb[1] - F.ancreY) * s; v[2] = X + Math.max(xa, xb); v[3] = Y + (bb[3] - F.ancreY) * s;
             }
         }
+        for (int i = nVus; i < vusM.length; i++) vusM[i] = null;            // un duo sorti de scène ne retient plus sa planche
         if (marcheur && avantPlan != null) gc.drawImage(avantPlan, boiteAvant[0] * k, oy + boiteAvant[1] * k, boiteAvant[2] * k, boiteAvant[3] * k);
         for (int i = 0; i < n; i++) {
             LoiVitrine.Etat e = r[i];
@@ -347,7 +351,7 @@ public final class VitrineMecenes extends Canvas {
         LoiVitrine.Mecene m = vusM[i];
         if (m != vise) {
             vise = m;
-            DonneesMecenes.Entree e = infos.get(m);
+            DonneesMecenes.Entree e = detail(m);
             Color metal = Color.web(m.rang == 1 ? "#f2c14e" : m.rang == 2 ? "#cfd6df" : "#d99a63");
             couronne.setFill(metal);
             cLien.setText(m.rang == 1 ? "1er" : m.rang + "e");

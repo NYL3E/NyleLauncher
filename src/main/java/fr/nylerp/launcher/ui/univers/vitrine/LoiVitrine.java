@@ -80,8 +80,12 @@ public final class LoiVitrine {
         public final String pseudo;
         public final Fiche fiche;
         public final Object image;
+        /** Ce que l'écran veut savoir de lui en plus (carte du survol, boîtes) : il part avec lui, sans registre à tenir. */
+        public final Object detail;
 
-        public Mecene(int rang, String pseudo, Fiche fiche, Object image) { this.rang = rang; this.pseudo = pseudo; this.fiche = fiche; this.image = image; }
+        public Mecene(int rang, String pseudo, Fiche fiche, Object image) { this(rang, pseudo, fiche, image, null); }
+
+        public Mecene(int rang, String pseudo, Fiche fiche, Object image, Object detail) { this.rang = rang; this.pseudo = pseudo; this.fiche = fiche; this.image = image; this.detail = detail; }
     }
 
     /** La chorégraphie (choregraphie.json) : ce que la loi en lit. */
